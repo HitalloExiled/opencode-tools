@@ -232,6 +232,20 @@ guard. Risky/uncertain work is delegated to a disposable container there. See
   a description around 119 characters, so keep it ≤110 with the load-bearing
   sentence first; parameter descriptions stay ≤6 words. Each plugin's tests
   enforce both.
+- **Prefix-cache contract for session hooks (context → compaction/generate).**
+  The server rebuilds `system` and `tools` for every request, and the provider
+  (llama.cpp, `--cache-reuse`) caches the request prefix. The compaction request
+  is built with the SAME `system` and `tools` as the agent loop — measured in
+  2.4.4 (2026-12-03): `tools` are NOT emptied. So a plugin that pushes into
+  `system` (or mutates `tools`) in the `context` hook MUST push the exact same
+  bytes, in the same order, in the `compaction` hook (and in `generate` if the
+  plugin registers it). A single missing part — even a constant rule of ~50
+  tokens — shifts the tools block and makes the provider re-prefill the whole
+  conversation. Use the cached render / a shared push helper, never re-render in
+  `compaction`; keep the side effects (notices, summary capture, synthetic
+  persistence) out of it. Contract tests: `onCompaction` in
+  notes/memory/plans (`test/inject.test.ts`, `test/on-context.test.ts`,
+  `test/context-e2e.test.ts`).
 - **No `*.db` in the repo.** Databases live on disk under
   `~/.local/share/opencode/…` and are gitignored; override the notes DB with
   `$NOTES_DB` for isolated work.
