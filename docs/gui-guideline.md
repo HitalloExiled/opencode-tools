@@ -336,12 +336,18 @@ também é `opencode-shared`. Revisar se o host passar a aceitar nomes escopados
 
 ## 20. Protocolo de commit (três níveis)
 
-1. `shared`: commit + push (+ tag quando a API muda).
-2. Cada plugin afetado: bump do SHA + lock → commit + push.
-3. `opencode-tools`: ponteiros (`shared` + plugins) + docs → commit + push.
+Nunca commite em `main`: cada repositório tocado ganha uma branch
+(`git switch -c <tipo>/<slug>`), recebe os commits, e só faz merge depois do OK
+do usuário (`git merge --no-ff`). Branch merged é apagada (local e `origin`) —
+nada de branch morta.
+
+1. `shared`: branch + commit (+ tag quando a API muda); merge/push no OK.
+2. Cada plugin afetado: branch, bump do SHA + lock, commit; merge/push no OK.
+3. `opencode-tools`: branch, ponteiros (`shared` + plugins) + docs, commit;
+   merge/push por último.
 
 O ponteiro `shared/` do pai e os SHAs dos plugins devem apontar para o mesmo
-commit.
+commit — o `main` de cada submodule depois do merge.
 
 ## 21. Checklist de PR
 

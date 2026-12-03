@@ -46,27 +46,58 @@ Consequences:
 `~/.config/opencode/plugins/`, runs `npm install` inside each, and `npm link`s
 the shared package into the four plugins.
 
+### Branch protocol (never commit on `main`)
+
+`main` is the user's branch. Agents **never commit or push on `main`**, in the
+parent or in any submodule, and never merge into it without an explicit OK.
+
+1. Start from the current `main`: `git fetch origin && git switch main &&
+   git merge --ff-only origin/main`.
+2. Branch: `git switch -c <type>/<slug>` — `feat/`, `fix/`, `chore/`, `docs/`
+   or `refactor/` plus a short kebab-case slug. One branch per repo touched.
+3. Work and commit on the branch (checks first, see the build/test sections).
+   Pushing the **branch** is fine; pushing `main` is not.
+4. Report the result and **wait for the user's explicit approval** — in-app
+   validation when the change has UI.
+5. After approval, in dependency order:
+   - `git switch main && git merge --no-ff <branch> && git push origin main`
+     in the submodule(s) first, then delete the branch;
+   - on the parent branch, re-point the submodule pointer at its new `main` tip
+     and commit that bump;
+   - merge/push the parent the same way.
+6. **No dead branches**: a merged (or abandoned) branch is deleted right away —
+   `git branch -d <branch>` locally and `git push origin --delete <branch>` when
+   it was pushed. Never leave a stale branch behind.
+
+If a repo already sits on local `main` commits, leave them alone and tell the
+user; never rewrite, move or drop them by yourself.
+
 ### Commit protocol (shared → plugin → parent)
+
+Every commit below lands on a branch first (§ Branch protocol); `main` only
+receives them on approval.
 
 For a change inside `shared`:
 
-1. `cd shared` → commit + `git push origin main` (+ tag when the API changes).
-2. In each affected plugin: bump the `opencode-shared` commit in
-   `package.json` + lock → commit + push.
-3. Back in `opencode-tools`: `git add shared plugins/<name>` → commit the
-   pointers → `git push origin main`.
+1. `cd shared` → branch → commits (+ tag when the API changes).
+2. In each affected plugin: branch → bump the `opencode-shared` commit in
+   `package.json` + lock → commits.
+3. Back in `opencode-tools`: branch → `git add shared plugins/<name>` → pointer
+   commit.
+4. Push the branches so every SHA a pointer refers to exists upstream.
 
 For a change inside `plugins/notes`, `plugins/memory`, `plugins/plans`,
 `plugins/stats` or `plugins/lsp`:
 
-1. `cd plugins/<name>` → `git add … && git commit`
-2. `git push origin main` (the submodule's own origin)
-3. Back in `opencode-tools`: `git add plugins/<name>` → commit the pointer bump
-4. `git push origin main` (the parent's origin)
+1. `cd plugins/<name>` → branch → commits.
+2. Back in `opencode-tools`: branch → `git add plugins/<name>` → pointer
+   commit, pushed so the SHA exists upstream.
 
-The submodule **must** be pushed before the parent, or the parent points at a
-SHA that doesn't exist upstream yet. Keep the parent's `shared` pointer and the
-plugins' pinned commits on the same commit.
+On approval, merge `shared` first, then each plugin (bumping its pinned
+`opencode-shared`), then re-point the parent at the new submodule tips and merge
+the parent last. The submodule **must** be pushed before the parent, or the
+parent points at a SHA that doesn't exist upstream yet. Keep the parent's
+`shared` pointer and the plugins' pinned commits on the `main` tips.
 
 ## Layout
 
@@ -215,14 +246,20 @@ guard. Risky/uncertain work is delegated to a disposable container there. See
 
 ## Quick checklist for a change
 
-- **Change inside `shared`**: edit → `npm run typecheck && npm test && npm run
-  build` in `shared/` → commit + push (tag) → bump the package commit in each
-  affected plugin + push → bump the parent pointers + push.
+Every repo touched gets a branch; `main` only moves on approval and the merged
+branch is deleted.
+
+- **Change inside `shared`**: edit → checks in `shared/` → branch + commits →
+  approval → merge/push `shared`, delete the branch → bump the package commit in
+  each affected plugin + merge/push each, deleting the branches → re-point the
+  parent on its branch → merge/push the parent, delete the branch.
 - **Change inside a plugin submodule** (`plugins/*`): edit → submodule
-  typecheck/test → build (if GUI) → commit + push the submodule → bump + commit
-  + push the parent pointer.
+  typecheck/test → build (if GUI) → branch + commits in the submodule → pointer
+  commit on a parent branch → approval → merge/push the submodule, delete the
+  branch → re-point the parent at the new tip → merge/push the parent, delete
+  the branch.
 - **Change in `tools/`, `skills/`, `sandbox/`, or `setup.sh`**: edit →
-  `bun run typecheck` (and `bun run test`) at the root → commit + push the
-  parent only.
+  `bun run typecheck` (and `bun run test`) at the root → branch + commit in the
+  parent → approval → merge/push, delete the branch.
 - **Fresh machine**: `git clone --recurse-submodules …`, then `bun install`,
   then `./setup.sh`.
