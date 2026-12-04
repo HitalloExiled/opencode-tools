@@ -1,7 +1,7 @@
 # AGENTS.md — working on `opencode-tools`
 
 Agent-facing operating notes for the **parent** repo. It is the bootstrap/glue
-layer: agent tools + skills, a Docker sandbox, and the OpenCode plugins
+layer: agent skills + agents, and the OpenCode plugins
 vendored as **git submodules**. The product code mostly lives *inside the
 submodules*, not here — read that before touching anything.
 
@@ -103,11 +103,7 @@ parent points at a SHA that doesn't exist upstream yet. Keep the parent's
 
 ```
 opencode-tools/
-├── setup.sh            # the ONLY OpenCode coupling: links + DB + sandbox bootstrap
-├── tools/
-│   └── sandbox.ts      # sandbox_* tools (delegated risky work)
-├── skills/
-│   └── sandbox/SKILL.md
+├── setup.sh            # the ONLY OpenCode coupling: links + DB + deps bootstrap
 ├── agents/             # versioned agent definitions (Senior.md, Research.md)
 ├── plugins/
 │   ├── memory/         # SUBMODULE → opencode-memory
@@ -116,11 +112,10 @@ opencode-tools/
 │   ├── stats/          # SUBMODULE → opencode-stats (its own AGENTS.md)
 │   └── lsp/            # SUBMODULE → opencode-lsp (its own AGENTS.md)
 ├── shared/             # SUBMODULE → opencode-shared (opencode-shared)
-├── sandbox/            # Docker sandbox: opencode-sb CLI, run.sh, Dockerfile, proxy/
 └── README.md
 ```
 
-The content (`tools/`, `skills/`, `agents/`, `sandbox/`, `plugins/`, `shared/`) is
+The content (`skills/`, `agents/`, `plugins/`, `shared/`) is
 harness-agnostic; all OpenCode wiring lives in `setup.sh`.
 
 ## Parent-level build / typecheck / test
@@ -129,14 +124,14 @@ Run from the `opencode-tools/` root:
 
 ```bash
 bun install                                  # root deps (@opencode/* v2, typescript, zod, bun types)
-bun run typecheck                            # tsc --noEmit over tools/** + plugins/**/*.ts
+bun run typecheck                            # tsc --noEmit over plugins/**/*.ts
 bun run test                                 # = bun test plugins/memory/test plugins/notes/test plugins/plans/test plugins/stats/test plugins/lsp/test
 ```
 
 Notes on scope:
 
-- The root `tsconfig.json` typechecks `plugins/**/*.ts` (the `.ts` files of both
-  submodules, plus `tools/`). The **GUI `.tsx`** is *not* covered here — that's
+- The root `tsconfig.json` typechecks `plugins/**/*.ts` (the `.ts` files of the
+  submodules). The **GUI `.tsx`** is *not* covered here — that's
   the notes plugin's own `typecheck:gui`.
 - `bun test` only picks up submodule tests once the submodules are
   initialized. Run each plugin's own scripts for its full build:
@@ -207,16 +202,8 @@ and, for the plugins, it:
   under `~/.local/share/opencode/plans/` (never in the repo) and checks the
   runtime's built-in `node:sqlite`.
 
-It also stands up the sandbox (daemon, guard, images, smoke) and retires
-legacy paths. Re-running it is safe; use it instead of doing the submodule/symlink
+Re-running it is safe; use it instead of doing the submodule/symlink
 steps by hand.
-
-## Sandbox subsystem
-
-`tools/sandbox.ts` exposes the `sandbox_*` tools; `sandbox/` holds the
-`opencode-sb` CLI, `run.sh` orchestrator, Dockerfile, proxy and host firewall
-guard. Risky/uncertain work is delegated to a disposable container there. See
-`sandbox/README.md`.
 
 ## Conventions / hard rules
 
@@ -280,7 +267,7 @@ branch is deleted.
   commit on a parent branch → approval → merge/push the submodule, delete the
   branch → re-point the parent at the new tip → merge/push the parent, delete
   the branch.
-- **Change in `tools/`, `skills/`, `sandbox/`, or `setup.sh`**: edit →
+- **Change in `skills/` or `setup.sh`**: edit →
   `bun run typecheck` (and `bun run test`) at the root → branch + commit in the
   parent → approval → merge/push, delete the branch.
 - **Fresh machine**: `git clone --recurse-submodules …`, then `bun install`,

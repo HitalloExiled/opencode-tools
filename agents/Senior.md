@@ -16,11 +16,6 @@ permission:
   write: deny
   task: deny
   browser: deny
-  sandbox_run: deny
-  sandbox_steer: deny
-  sandbox_peek: deny
-  sandbox_logs: deny
-  sandbox_status: deny
   plans_save: deny
   plans_update: deny
   plans_delete: deny

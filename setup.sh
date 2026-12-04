@@ -2,19 +2,15 @@
 #
 # setup.sh — deixa esta maquina (zerada ou nao) pronta para o opencode-tools.
 #
-# Cria os links que expoem tools/skills/agents ao OpenCode, instala as dependencias
-# npm dos plugins, garante o banco de memoria, e prepara o sandbox (daemon
-# docker, guard de firewall, imagens e uma tarefa de fumaça).
+# Cria os links que expoem skills/agents ao OpenCode, instala as dependencias
+# npm dos plugins e garante o banco de memoria.
 #
-#   ./setup.sh                 configura tudo (inclui build + smoke do sandbox)
+#   ./setup.sh                 configura tudo
 #   ./setup.sh --check         so diagnostica, nao altera nada (exit 1 se faltar algo)
-#   ./setup.sh --remove        remove os links (NUNCA toca nos dados nem no firewall)
-#   ./setup.sh --prefix DIR    configura sob DIR (teste/portatil; sem sandbox)
-#   ./setup.sh --no-sandbox    so memoria/skills/tools (sem docker/root)
-#   ./setup.sh --no-smoke      prepara o sandbox mas nao chama modelo nenhum
-#   ./setup.sh --rebuild       reconstroi as imagens do sandbox
+#   ./setup.sh --remove        remove os links (NUNCA toca nos dados)
+#   ./setup.sh --prefix DIR    configura sob DIR (teste/portatil)
 #
-# Variaveis: BIN_DIR, OPENCODE_CONFIG_DIR, XDG_DATA_HOME, SANDBOX_OUT_ROOT
+# Variaveis: BIN_DIR, OPENCODE_CONFIG_DIR, XDG_DATA_HOME
 #
 set -euo pipefail
 
@@ -28,17 +24,10 @@ NEW_DB="$MEM_DIR/notes.db"
 PLANS_DIR="$DATA_HOME/opencode/plans"
 PLANS_DB="$PLANS_DIR/plans.db"
 
-# Sandbox: same values as sandbox/host-firewall.sh (single source for the
-# policy name; set SANDBOX_RELAY_PORT to move the relay).
-FW_POLICY="opencode-sandbox-host-guard"
-
 MODE=setup
-SANDBOX=1
-SMOKE=1
-REBUILD=0
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
 }
 say()  { printf '%s\n' "$*"; }
 warn() { printf 'aviso: %s\n' "$*" >&2; }
@@ -48,9 +37,6 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --check)      MODE=check; shift ;;
     --remove)     MODE=remove; shift ;;
-    --no-sandbox) SANDBOX=0; shift ;;
-    --no-smoke)   SMOKE=0; shift ;;
-    --rebuild)    REBUILD=1; shift ;;
     --prefix)
       [ -n "${2:-}" ] || { echo "--prefix exige um diretorio" >&2; exit 2; }
       BIN_DIR="$2/bin"
@@ -59,7 +45,6 @@ while [ $# -gt 0 ]; do
       NEW_DB="$MEM_DIR/notes.db"
       PLANS_DIR="$2/data/opencode/plans"
       PLANS_DB="$PLANS_DIR/plans.db"
-      SANDBOX=0
       shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "opcao desconhecida: $1" >&2; usage; exit 2 ;;
@@ -377,41 +362,6 @@ check_notes_store() {
   return 1
 }
 
-# Executa um comando privilegiado: direto se root, sudo sem senha se possivel,
-# senao um unico `sudo -v` quando ha terminal. 127 = nao ha como elevar.
-as_root() {
-  if [ "$(id -u)" -eq 0 ]; then
-    "$@"; return $?
-  fi
-  if sudo -n true >/dev/null 2>&1; then
-    sudo "$@"; return $?
-  fi
-  if [ -t 0 ]; then
-    say "  root: pedindo a senha do sudo (uma vez)"
-    sudo -v || return 1
-    sudo "$@"; return $?
-  fi
-  return 127
-}
-
-ensure_plugin() {
-  if [ -e "$ROOT/node_modules/@opencode-ai/plugin" ]; then
-    say "  plugin: ja presente em node_modules/"
-    return 0
-  fi
-  if command -v npm >/dev/null 2>&1 && (cd "$ROOT" && npm install --no-audit --no-fund --silent) >/dev/null 2>&1; then
-    say "  plugin: instalado via npm"
-    return 0
-  fi
-  if [ -e "$CONFIG_DIR/node_modules/@opencode-ai/plugin" ]; then
-    mkdir -p "$ROOT/node_modules/@opencode-ai"
-    ln -sfn "$CONFIG_DIR/node_modules/@opencode-ai/plugin" "$ROOT/node_modules/@opencode-ai/plugin"
-    say "  plugin: symlink (sem npm) -> $CONFIG_DIR/node_modules/@opencode-ai/plugin"
-    return 0
-  fi
-  warn "@opencode-ai/plugin indisponivel — as tools podem nao carregar"
-}
-
 migrate_db() {
   mkdir -p "$MEM_DIR"
   local legacy
@@ -440,109 +390,6 @@ migrate_db() {
 }
 
 # --------------------------------------------------------------------------- #
-# sandbox helpers
-# --------------------------------------------------------------------------- #
-
-docker_ok() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }
-
-# The OpenCode agent shell (and some service managers) run with NoNewPrivs=1.
-# Executing docker then asks SELinux for a bounded transition to
-# container_runtime_t, which NNP forbids: every call logs an `nnp_transition`
-# AVC even though docker works (it stays in unconfined_t). Not a failure, but
-# the setroubleshoot popups are noise — a normal terminal has NNP=0.
-nnp_enabled() {
-  [ "$(awk '/^NoNewPrivs:/{print $2}' /proc/self/status 2>/dev/null)" = 1 ]
-}
-
-warn_selinux_noise() {
-  nnp_enabled || return 0
-  warn "este shell roda com NoNewPrivs=1: cada chamada do docker gera um AVC"
-  warn "  SELinux 'nnp_transition' (transicao bloqueada, comando funciona)."
-  warn "  Para nao gerar alertas, rode ./setup.sh no seu terminal normal (NNP=0)."
-}
-
-ensure_docker() {
-  if ! command -v docker >/dev/null 2>&1; then
-    warn "docker ausente — as tools de sandbox nao funcionam"
-    return 1
-  fi
-  if docker_ok; then
-    say "  docker: ok"
-    return 0
-  fi
-
-  if systemctl list-unit-files --no-legend docker.service 2>/dev/null | grep -q '^docker.service'; then
-    say "  docker: daemon parado; iniciando (root)"
-    as_root systemctl enable --now docker >/dev/null 2>&1 || true
-    local i
-    for i in $(seq 1 15); do
-      docker_ok && break
-      sleep 1
-    done
-  fi
-
-  if docker_ok; then
-    say "  docker: ok (iniciado)"
-    return 0
-  fi
-
-  if systemctl is-active docker >/dev/null 2>&1; then
-    warn "daemon ativo, mas este usuario nao tem acesso a ele."
-    warn "  rode: sudo usermod -aG docker $USER   e entre de novo na sessao"
-  else
-    warn "nao consegui falar com o daemon docker"
-  fi
-  return 1
-}
-
-guard_active() {
-  "$ROOT/sandbox/host-firewall.sh" check >/dev/null 2>&1
-}
-
-ensure_guard() {
-  if guard_active; then
-    say "  guard:  ja aplicado"
-    return 0
-  fi
-  say "  guard:  instalando (root)"
-  if as_root "$ROOT/sandbox/host-firewall.sh" install-unit; then
-    return 0
-  fi
-  warn "guard de firewall nao aplicado — rode: sudo $ROOT/sandbox/host-firewall.sh install-unit"
-  return 1
-}
-
-sandbox_up() {
-  say "  imagens: construindo (so as que faltam) e subindo a sessao"
-  ( cd "$ROOT/sandbox" && REBUILD="$REBUILD" ./run.sh up )
-}
-
-sandbox_down() {
-  ( cd "$ROOT/sandbox" && ./run.sh down ) >/dev/null 2>&1 || true
-}
-
-sandbox_selftest() {
-  say "  guard:  self-test"
-  "$ROOT/sandbox/host-firewall.sh" selftest
-}
-
-sandbox_smoke() {
-  local out rc
-  say "  smoke:  tarefa real (modelo free; precisa de rede)"
-  set +e
-  out="$( cd "$ROOT/sandbox" && ./run.sh task --prompt 'Reply with exactly: OK' --no-follow 2>&1 )"
-  rc=$?
-  set -e
-  if [ "$rc" = 0 ]; then
-    say "  smoke:  ok"
-    return 0
-  fi
-  warn "smoke falhou (exit $rc); ultimas linhas:"
-  printf '%s\n' "$out" | tail -n 15 | sed 's/^/    /' >&2
-  return 1
-}
-
-# --------------------------------------------------------------------------- #
 # modes
 # --------------------------------------------------------------------------- #
 
@@ -564,12 +411,6 @@ cmd_check() {
     warn "nenhum Node com node:sqlite — o plugin notes precisa de Node >= 22 (Bun/Electron ja trazem)"
     failed=1
   fi
-  if command -v docker >/dev/null 2>&1; then
-    say "  docker  : $(docker --version 2>/dev/null | head -n1)"
-  else
-    warn "docker ausente"
-    if [ "$SANDBOX" = 1 ]; then failed=1; fi
-  fi
   if command -v opencode >/dev/null 2>&1; then
     say "  opencode: $(command -v opencode)"
   else
@@ -578,11 +419,8 @@ cmd_check() {
 
   step "componentes"
   local f
-  for f in "$CONFIG_DIR/skills/notes/SKILL.md" "$CONFIG_DIR/skills/sandbox/SKILL.md"; do
+  for f in "$CONFIG_DIR/skills/notes/SKILL.md"; do
     if [ -e "$f" ]; then say "  skill   : $f"; else say "  skill   : (ausente) $f"; failed=1; fi
-  done
-  for f in "$CONFIG_DIR/tools/sandbox.ts"; do
-    if [ -e "$f" ]; then say "  tool    : $f"; else say "  tool    : (ausente) $f"; failed=1; fi
   done
   local a
   for a in "$ROOT"/agents/*.md; do
@@ -611,38 +449,6 @@ cmd_check() {
   say "  banco   : $NEW_DB"
   say "  planos  : $PLANS_DB"
 
-  if [ "$SANDBOX" = 1 ]; then
-    step "sandbox"
-    if docker_ok; then
-      say "  daemon  : ok"
-    else
-      say "  daemon  : (inacessivel)"; failed=1
-    fi
-    if [ -x "$ROOT/sandbox/opencode-sandboxed" ] && [ -e "$BIN_DIR/opencode-sb" ]; then
-      say "  cli     : $BIN_DIR/opencode-sb"
-    else
-      say "  cli     : (ausente) $BIN_DIR/opencode-sb"; failed=1
-    fi
-    if guard_active; then
-      say "  guard   : ativo ($FW_POLICY)"
-    else
-      say "  guard   : (ausente) — sudo $ROOT/sandbox/host-firewall.sh install-unit"; failed=1
-    fi
-    for img in opencode-sandbox:latest opencode-sandbox-proxy:latest; do
-      if docker image inspect "$img" >/dev/null 2>&1; then
-        say "  imagem  : $img"
-      else
-        say "  imagem  : (ausente) $img"; failed=1
-      fi
-    done
-    if docker network inspect opencode-sandbox-net >/dev/null 2>&1; then
-      say "  rede    : opencode-sandbox-net"
-    else
-      say "  rede    : (ausente) opencode-sandbox-net"; failed=1
-    fi
-    ( cd "$ROOT/sandbox" && ./run.sh status 2>/dev/null | sed 's/^/  /' ) || true
-  fi
-
   if [ "$failed" = 0 ]; then
     say ""
     say "tudo pronto."
@@ -662,20 +468,12 @@ cmd_remove() {
   done
   # The notes skill lives in the opencode-notes submodule.
   unlink_ours "$CONFIG_DIR/skills/notes/SKILL.md"
-  for t in "$ROOT"/tools/*.ts; do
-    [ -e "$t" ] || continue
-    unlink_ours "$CONFIG_DIR/tools/$(basename "$t")"
-  done
   # notes.ts moved to plugins/notes; drop the legacy flat-tool link too.
   unlink_ours "$CONFIG_DIR/tools/notes.ts"
   local a
   for a in "$ROOT"/agents/*.md; do
     [ -f "$a" ] || continue
     unlink_ours "$CONFIG_DIR/agents/$(basename "$a")"
-  done
-  local name
-  for name in opencode-sandboxed opencode-sb; do
-    unlink_ours "$BIN_DIR/$name"
   done
   unlink_ours "$CONFIG_DIR/plugins/memory"
   unlink_ours "$CONFIG_DIR/plugins/notes"
@@ -700,8 +498,6 @@ cmd_remove() {
   say "banco preservado em: $NEW_DB"
   say "planos preservados em: $PLANS_DB"
   say "resumos/indice preservados em: \${XDG_DATA_HOME:-~/.local/share}/opencode/memory"
-  say "sandbox: imagens/rede/guard ficam; para remover o guard (root):"
-  say "  sudo $ROOT/sandbox/host-firewall.sh uninstall-unit"
   exit 0
 }
 
@@ -711,8 +507,7 @@ permissions_hint() {
   Permissoes (opcional — adicione ao seu opencode config para uma allow-list):
     "permissions": [
       { "action": "skill", "resource": "*",       "effect": "deny"  },
-      { "action": "skill", "resource": "notes",   "effect": "allow" },
-      { "action": "skill", "resource": "sandbox", "effect": "allow" }
+      { "action": "skill", "resource": "notes",   "effect": "allow" }
     ]
 EOF
 }
@@ -723,15 +518,12 @@ cmd_setup() {
   say "bin:    $BIN_DIR"
   say "config: $CONFIG_DIR"
 
-  step "1/8 plugin (@opencode-ai/plugin)"
-  ensure_plugin
-
-  step "2/8 memoria"
+  step "1/5 memoria"
   cleanup_legacy_bin
   cleanup_notes_cli
   migrate_db
 
-  step "3/8 skills"
+  step "2/5 skills"
   local name
   cleanup_legacy_skill
   for d in "$ROOT"/skills/*/; do
@@ -739,20 +531,13 @@ cmd_setup() {
     name="$(basename "${d%/}")"
     link "${d%/}/SKILL.md" "$CONFIG_DIR/skills/$name/SKILL.md" || true
   done
-
-  step "4/8 tools"
-  mkdir -p "$CONFIG_DIR/tools" 2>/dev/null || true
-  for t in "$ROOT"/tools/*.ts; do
-    [ -f "$t" ] || continue
-    link "$t" "$CONFIG_DIR/tools/$(basename "$t")" || true
-  done
   # notes.ts moved to plugins/notes; drop the legacy flat-tool link if present.
   unlink_ours "$CONFIG_DIR/tools/notes.ts"
 
-  step "5/8 agents"
+  step "3/5 agents"
   ensure_agents
 
-  step "6/8 plugins (memory + notes + plans + stats + lsp)"
+  step "4/5 plugins (memory + notes + plans + stats + lsp)"
   ensure_shared
   ensure_memory_plugin
   ensure_notes_plugin
@@ -765,33 +550,7 @@ cmd_setup() {
   build_memory_gui
   build_stats_gui
 
-  local sandbox_failed=0
-  if [ "$SANDBOX" = 1 ]; then
-    step "7/8 sandbox"
-    warn_selinux_noise
-    ensure_docker || sandbox_failed=1
-    if [ "$sandbox_failed" = 0 ]; then
-      BIN_DIR="$BIN_DIR" "$ROOT/sandbox/setup.sh" || sandbox_failed=1
-    fi
-    if [ "$sandbox_failed" = 0 ]; then
-      ensure_guard || sandbox_failed=1
-    fi
-    if [ "$sandbox_failed" = 0 ]; then
-      sandbox_up || sandbox_failed=1
-    fi
-    if [ "$sandbox_failed" = 0 ]; then
-      sandbox_selftest || sandbox_failed=1
-    fi
-    if [ "$sandbox_failed" = 0 ] && [ "$SMOKE" = 1 ]; then
-      sandbox_smoke || sandbox_failed=1
-    fi
-    sandbox_down
-  else
-    step "7/8 sandbox (pulado)"
-    say "  use ./setup.sh sem --no-sandbox para preparar o sandbox"
-  fi
-
-  step "8/8 verificacao"
+  step "5/5 verificacao"
   mkdir -p "$MEM_DIR" 2>/dev/null || true
   mkdir -p "$PLANS_DIR" 2>/dev/null || true
   if [ -f "$NEW_DB" ]; then
@@ -816,12 +575,8 @@ cmd_setup() {
 
   permissions_hint
   say ""
-  if [ "$sandbox_failed" = 1 ]; then
-    warn "sandbox incompleto — os comandos acima dizem o que falta (root/docker); memoria e tools estao prontas."
-    exit 1
-  fi
   say "pronto."
-  say "Reinicie o OpenCode para carregar as tools e skills novas."
+  say "Reinicie o OpenCode para carregar os plugins e as skills novas."
   if [ "$BIN_DIR" = "$HOME/.local/bin" ]; then
     say "Obs.: se a configuracao rodou de um shell com NoNewPrivs/read-only em"
     say "      ~/.local/bin, reexecute ./setup.sh no seu terminal normal."
