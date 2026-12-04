@@ -246,6 +246,14 @@ guard. Risky/uncertain work is delegated to a disposable container there. See
   persistence) out of it. Contract tests: `onCompaction` in
   notes/memory/plans (`test/inject.test.ts`, `test/on-context.test.ts`,
   `test/context-e2e.test.ts`).
+- **Memory layers stay independent.** `memory` (conversation history) and
+  `notes` (curated knowledge) are separate plugins: each injects only its own
+  rule, reads only its own store, and never mentions the other in code,
+  comments or docs. Coordination between layers is an agent-level contract and
+  lives here, not in plugin strings. Within the conversation layer, the
+  compaction summary is an index to the session, not the session itself: a
+  detail that matters is verified against `memory.history`, and a failed
+  lookup is "not found yet", never proof of absence.
 - **No `*.db` in the repo.** Databases live on disk under
   `~/.local/share/opencode/…` and are gitignored; override the notes DB with
   `$NOTES_DB` for isolated work.
