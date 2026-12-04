@@ -16,8 +16,6 @@ Seis subsistemas:
 - **`stats`** — painel **Estatísticas** (gauge de tok/s, histórico, reasoning,
   tool calls e totais da sessão) e aba **System prompt** com o prompt fixo,
   adicionado e dinâmico. O prompt é capturado no servidor; não há banco novo.
-- **`sandbox`** — delegação de trabalho com risco para um container Docker
-  descartável, via as tools `sandbox_*` e o CLI `opencode-sb`.
 - **`memory` (plugin)** — captura resumos de compactação, injeta o
   estado do repo e o handoff da sessão anterior, e permite busca cross-sessão
   em resumos e conversas passadas. Veja [Plugin: memory](#plugin-memory).
@@ -25,7 +23,7 @@ Seis subsistemas:
   runtime de LSP): tools `lsp.*` e erros anexados a edições de arquivo, lendo o
   bloco `lsp` da config da V1. Veja [Plugin: lsp](#plugin-lsp).
 
-O conteúdo (`tools/`, `skills/`, `memory/`, `sandbox/`, `plugins/`) é genérico;
+O conteúdo (`skills/`, `agents/`, `plugins/`) é genérico;
 o acoplamento com o OpenCode vive só no `setup.sh`. Trocar de harness =
 reescrever o `setup.sh`.
 
@@ -33,9 +31,7 @@ reescrever o `setup.sh`.
 
 ```
 opencode-tools/
-├── setup.sh            # links + banco + sandbox (daemon, guard, imagens, smoke)
-├── tools/
-│   └── sandbox.ts
+├── setup.sh            # links + banco + dependências dos plugins
 ├── agents/
 │   ├── Senior.md        # engenheiro sênior: diagnostica/propõe, não assume o teclado
 │   └── Research.md      # pesquisa web com relatório consolidado
@@ -48,16 +44,6 @@ opencode-tools/
 ├── shared/              # SUBMODULE → opencode-shared: kit de GUI comum (opencode-shared/gui)
 ├── docs/
 │   └── gui-guideline.md # contrato visual/comportamental dos painéis laterais
-├── sandbox/
-│   ├── setup.sh        # expõe opencode-sb/opencode-sandboxed no PATH
-│   ├── run.sh          # orquestrador (task/steer/watch/peek/status/up/down/…)
-│   ├── opencode-sandboxed  # CLI global (opencode-sb)
-│   ├── Dockerfile, proxy/, relay/
-│   ├── host-firewall.sh    # guard container → serviços do host
-│   ├── models.conf         # listas de preferência de modelo
-│   └── README.md
-└── skills/
-    └── sandbox/SKILL.md   # (a skill notes mora no submodule plugins/notes)
 ```
 
 ## Setup
@@ -84,35 +70,24 @@ O contrato visual e de comportamento das GUIs está em
 [`docs/gui-guideline.md`](docs/gui-guideline.md).
 
 ```bash
-./setup.sh                 # configura tudo (inclui build + smoke do sandbox)
+./setup.sh                 # configura tudo
 ./setup.sh --check         # só diagnostica (exit 1 se faltar algo)
-./setup.sh --remove        # remove os links (nunca toca nos dados nem no firewall)
-./setup.sh --prefix DIR    # configura sob DIR (teste/portátil; sem sandbox)
-./setup.sh --no-sandbox    # só memória/skills/tools (sem docker/root)
-./setup.sh --no-smoke      # prepara o sandbox sem chamar modelo nenhum
-./setup.sh --rebuild       # reconstrói as imagens do sandbox
+./setup.sh --remove        # remove os links (nunca toca nos dados)
+./setup.sh --prefix DIR    # configura sob DIR (teste/portátil)
 ```
 
 O que o `setup.sh` faz, em ordem:
 
 | Passo | Efeito |
 |---|---|
-| plugin (`@opencode-ai/plugin`) | garante a dependência npm resolvível a partir do repo (npm, ou symlink do config do OpenCode) — usada pela tool legada `sandbox_*` |
 | memória | migra o banco legado, se existir; remove o symlink antigo do CLI `notes` |
-| skills | symlink `skills/<id>/SKILL.md` → `~/.config/opencode/skills/<id>/SKILL.md` (o skill `notes` vem do submodule `plugins/notes/skills/notes` e é linkado na etapa de plugins) |
-| tools | symlink `tools/*.ts` → `~/.config/opencode/tools/` |
+| skills | o skill `notes` vem do submodule `plugins/notes/skills/notes` e é linkado na etapa de plugins |
 | agents | symlink `agents/*.md` → `~/.config/opencode/agents/<nome>.md`, um por arquivo (o nome exibido no seletor vem do filename) |
 | plugins `memory` + `notes` + `plans` + `stats` + `lsp` | garante os submodules `plugins/memory`, `plugins/notes`, `plugins/plans`, `plugins/stats` e `plugins/lsp` inicializados (clones de `opencode-memory`, `opencode-notes`, `opencode-plans`, `opencode-stats` e `opencode-lsp`) + symlinks → `~/.config/opencode/plugins/{memory,notes,plans,stats,lsp}` + `npm install` dentro de cada plugin com `package.json`; compila o GUI de `plans`, `memory` e `stats`; remove o link legado `tools/notes.ts` (as tools `notes_*` viraram o plugin `notes`) |
 | shared | garante o submodule `shared` (clone de `opencode-shared`) + `npm install` + `npm link`, e linka `opencode-shared` em cada plugin (a working tree local no lugar do pacote por git) |
-| sandbox | daemon docker → CLI `opencode-sb` → guard de firewall → imagens/rede → self-test → tarefa de fumaça |
-| verificação | `node:sqlite` (FTS5) no runtime, presença do banco, estado do sandbox, PATH |
+| verificação | `node:sqlite` (FTS5) no runtime, presença do banco, PATH |
 
-É **idempotente**: rodar de novo só confere e repete o smoke. A primeira execução
-pede `sudo` uma vez (subir o daemon e instalar o guard). Sem terminal/sudo, use
-`--no-sandbox` e rode os comandos privilegiados manualmente — o script imprime
-quais são.
-
-Arquivos reais que estejam no caminho são **movidos para backup**
+É **idempotente**: rodar de novo só confere. Arquivos reais que estejam no caminho são **movidos para backup**
 (`*.bak-<timestamp>`), nunca apagados.
 
 ## Máquina zerada: o que é criado, quando
@@ -131,8 +106,6 @@ $XDG_DATA_HOME/opencode/plans/plans.db      # planos persistidos (nunca versiona
 | `notes` + índices | DDL embutido em `src/store.ts` |
 | `notes_fts` + shadow tables + triggers | DDL embutido (só se houver FTS5) |
 | `note_revisions` e migrações `≥ 2` | DDL embutido por `user_version` |
-| imagens, rede e relay do sandbox | `sandbox/run.sh up` |
-| unit do firewall | `sandbox/host-firewall.sh install-unit` |
 
 **Degradação:** sem FTS5, a busca cai para `LIKE`. `notes.doctor` reporta isso.
 
@@ -158,19 +131,13 @@ outra máquina precisa ser nota.
 
 ## Tools
 
-O contrato completo de cada subsistema está nas skills (`plugins/notes/skills/notes`
-e `skills/sandbox`, expostas via symlinks em `~/.config/opencode/skills/`);
-aqui vai só o mapa.
+O contrato completo de cada subsistema está nas skills (`plugins/notes/skills/notes`,
+exposta via symlink em `~/.config/opencode/skills/`); aqui vai só o mapa.
 
 | Origem | O que oferece |
 |---|---|
 | `notes.*` (plugin; `notes_*` em sessões regulares) | memória: `add`, `update`, `confirm`, `dispute`, `retract`, `history`, `restore`, `view`, `pin`, `unpin`, `search`, `doctor` — leitura/escrita direta no SQLite; `notes.add` **recusa** `#problem` sem Sintoma/Causa/Solução e aceita `author` (exibido como `(by <author>)`) |
 | `plans.*` (plugin; `plans_*` em sessões regulares) | planos: `save`, `list`, `get`, `update`, `delete`, `doctor` — leitura/escrita direta no `plans.db`; a gravação é sempre explícita (`plans.save` ou `/save-plan`) |
-| `opencode-sb task/steer/peek/logs/status/…` | sandbox (detalhes em `skills/sandbox/SKILL.md`) |
-| `sandbox_run/steer/peek/logs/status` | tools tipadas sobre o CLI; execução por `argv`, sem shell |
-
-O canal de retorno do sandbox é a **resposta final** (texto). `/workspace/out` é
-o drop de artefatos do **usuário** — o agente host nunca lê esse diretório.
 
 ## Agentes versionados
 
@@ -197,8 +164,7 @@ Se quiser uma allow-list de skills no config do OpenCode:
 ```jsonc
 "permissions": [
   { "action": "skill", "resource": "*",        "effect": "deny"  },
-  { "action": "skill", "resource": "notes",    "effect": "allow" },
-  { "action": "skill", "resource": "sandbox",  "effect": "allow" }
+  { "action": "skill", "resource": "notes",    "effect": "allow" }
 ]
 ```
 
