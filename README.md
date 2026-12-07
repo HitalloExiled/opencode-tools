@@ -531,6 +531,37 @@ instaladas no ambiente (Xvfb etc.).
 5. **Teardown**: mate o desktop e o serviço dev (pids explícitos); nunca toque
    no serviço real do usuário.
 
+#### Quando vale a pena abrir o desktop (e quando não)
+
+O desktop com devtools é ferramenta de **aceitação e de comportamento
+temporal**, não de verificação de lógica. A régua: se a evidência que falta é
+"a tela se comporta", abra o desktop; se é "a função está certa", fique em
+`bun test` + typecheck, que provam mais rápido e mais barato.
+
+Vale a pena quando:
+
+- o comportamento é **temporal ou ao vivo** — streaming, gauge caindo a zero
+  no idle, histórico do gráfico atravessando turnos: o teste unitário prova a
+  função pura, não a amostragem ao vivo;
+- a mudança toca a **integração plugin ↔ shell do app** — registro de
+  Panel/Command/MenuItem, command palette, side region, slots e pills;
+- a mudança é **visível** e o protocolo da branch exige validação in-app;
+- você está **reproduzindo um bug visual** antes de consertá-lo — reproduzir
+  primeiro evita consertar o lado errado.
+
+Não vale a pena quando:
+
+- a lógica já é coberta por teste (`bun test`, typecheck);
+- é refactor sem mudança de comportamento;
+- é regra mecânica — i18n PT/EN, lint e typecheck cobrem;
+- o custo de setup domina: serviço isolado + xvfb + flags via triplas `--` +
+  as armadilhas de CDP do item 4 custam mais que o próprio fix.
+
+Regra de bolso: fix pequeno de lógica pura (<50 linhas) → desktop opcional;
+mudou registro, GUI ou temporização visível → desktop obrigatório, com
+screenshot como evidência — e registre o passo a passo se descobriu um gotcha
+novo (foi assim que esta seção nasceu).
+
 ## Adicionando um componente
 
 1. Tool: crie `tools/<nome>.ts` exportando `tool({...})` (SDK antigo

@@ -206,6 +206,36 @@ gotchas, verified on this machine:
   route is a no-op. If a plugin GUI is missing from the palette, reload the
   page once (the renderer's initial fetch can race the main plugin host).
 
+**When it is worth it, and when it is not.** The desktop + devtools is an
+acceptance and timing tool, not a logic-verification tool: open it when the
+missing evidence is "the screen behaves"; stay on `bun test` + typecheck when
+it is "the function is right" — tests prove it faster and cheaper.
+
+Worth it when:
+
+- the behavior is **temporal or live** (streaming, gauge dropping to zero on
+  idle, chart history across turns) — unit tests prove the pure function, not
+  the live sampling;
+- the change touches **plugin ↔ app-shell integration** (Panel/Command/MenuItem
+  registration, command palette, side region, slots, pills);
+- the change is **user-visible** and the branch protocol requires in-app
+  validation;
+- you are **reproducing a visual bug** before fixing it — reproducing first
+  avoids fixing the wrong side.
+
+Not worth it when:
+
+- the logic is already covered by tests (`bun test`, typecheck);
+- it is a refactor with no behavior change;
+- it is a mechanical rule (i18n PT-BR/EN-US, lint, typecheck);
+- the setup cost dominates: isolated service + xvfb + triple-`--` flags + the
+  CDP traps above cost more than the fix itself.
+
+Rule of thumb: a small pure-logic fix (<50 lines) → desktop optional; a change
+to registration, GUI or visible timing → desktop mandatory, with a screenshot
+as evidence — and record the steps if you discover a new gotcha (that is how
+this section came to be).
+
 ## setup.sh (bootstrap)
 
 `setup.sh` is the single place that ties this repo to OpenCode. It is idempotent
