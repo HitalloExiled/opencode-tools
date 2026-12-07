@@ -176,6 +176,66 @@ used by two or more plugins go to `shared/`.
 hex colors, tokens that do not exist, PT literals outside `i18n.ts`/`setup.tsx`
 and relative imports into `shared/`.
 
+## Validating plugin UI in the OpenCode desktop
+
+The side panels can be validated live in the desktop app in dev mode. The full
+pt-BR procedure (manual dev service, reuse mode, teardown) is in
+**`README.md`** § "Subir o OpenCode desktop para validar UI". The mechanical
+gotchas, verified on this machine:
+
+- Build the GUI bundle with `npm run gui:build` in the plugin dir
+  (`dist/gui-experimental.cjs`, unversioned); the dev service serves it at
+  `/api/plugin/gui?id=<id>`.
+- Run the dev service by hand from `packages/cli` with a custom
+  `XDG_STATE_HOME` (isolated record under `/tmp/opencode/devsvc/…/service-local.json`);
+  the desktop then adopts it via `OPENCODE_DESKTOP_REUSE_SERVER=1` +
+  `OPENCODE_DESKTOP_REUSE_SERVICE_FILE=…`. Never overwrite
+  `~/.local/state/opencode/service.json` — it is the user's real service.
+  The default isolated mode crash-loops against a cold dev service
+  (`Service.ensure` SIGTERM loop + port fight on `/api/info` probe timeouts).
+- Electron flags only pass through **triple `--`** (`bun run dev -- -- --
+  <flags>`); `ELECTRON_CLI_ARGS` is clobbered by cac@7.0.0. `NO_SANDBOX=1` is
+  the electron-vite hook for `--no-sandbox`. `--disable-dev-shm-usage` is
+  mandatory in sandboxes (Docker `/dev/shm` is 64 MB; the renderer exits 5 when
+  mounting plugin side panels without it). Use `setsid` for background runs;
+  dev builds expose CDP on `127.0.0.1:9222`.
+- Panels open from the **command palette** (`Ctrl+K`) or the side-region
+  **"+"** — not from the session "More options" menu. Synthetic CDP key events
+  do not fire the app keymap, so exercise keybinds via the palette.
+- Panel commands need a real session (`ctx.sessions.current()`); the draft
+  route is a no-op. If a plugin GUI is missing from the palette, reload the
+  page once (the renderer's initial fetch can race the main plugin host).
+
+**When it is worth it, and when it is not.** The desktop + devtools is an
+acceptance and timing tool, not a logic-verification tool: open it when the
+missing evidence is "the screen behaves"; stay on `bun test` + typecheck when
+it is "the function is right" — tests prove it faster and cheaper.
+
+Worth it when:
+
+- the behavior is **temporal or live** (streaming, gauge dropping to zero on
+  idle, chart history across turns) — unit tests prove the pure function, not
+  the live sampling;
+- the change touches **plugin ↔ app-shell integration** (Panel/Command/MenuItem
+  registration, command palette, side region, slots, pills);
+- the change is **user-visible** and the branch protocol requires in-app
+  validation;
+- you are **reproducing a visual bug** before fixing it — reproducing first
+  avoids fixing the wrong side.
+
+Not worth it when:
+
+- the logic is already covered by tests (`bun test`, typecheck);
+- it is a refactor with no behavior change;
+- it is a mechanical rule (i18n PT-BR/EN-US, lint, typecheck);
+- the setup cost dominates: isolated service + xvfb + triple-`--` flags + the
+  CDP traps above cost more than the fix itself.
+
+Rule of thumb: a small pure-logic fix (<50 lines) → desktop optional; a change
+to registration, GUI or visible timing → desktop mandatory, with a screenshot
+as evidence — and record the steps if you discover a new gotcha (that is how
+this section came to be).
+
 ## setup.sh (bootstrap)
 
 `setup.sh` is the single place that ties this repo to OpenCode. It is idempotent
