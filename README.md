@@ -459,6 +459,78 @@ Teste do `setup.sh` sem tocar na máquina:
 ./setup.sh --prefix /tmp/atb-test
 ```
 
+### Subir o OpenCode desktop para validar UI
+
+Os painéis laterais (`stats`, `notes`, `plans`, `memory`) são validados no app
+desktop em modo dev. Pré-requisitos: `./setup.sh` já executado (submodules,
+`node_modules` e bundles de GUI); o repo do desktop clonado à parte
+(`~/Projetos/ThirdParty/opencode`) com `bun install`; libs do Electron
+instaladas no ambiente (Xvfb etc.).
+
+1. **Bundle da GUI do plugin**: `npm run gui:build` no diretório do plugin
+   (gera `dist/gui-experimental.cjs`, não versionado); o serviço dev serve o
+   bundle em `/api/plugin/gui?id=<id>`.
+
+2. **Serviço dev manual** (evita o crash-loop do modo isolated, que é o default
+   do `script/dev.ts` via `OPENCODE_DESKTOP_ISOLATED_SERVER ??= "1"`: o
+   `Service.ensure` mata/re-spawna quando o probe `/api/info` dá 3 timeouts de
+   2 s e um serviço dev frio não responde a tempo — loop de SIGTERM + disputa
+   pela porta). De `packages/cli`:
+
+   ```bash
+   XDG_STATE_HOME=/tmp/opencode/devsvc OPENCODE_CHANNEL=local OPENCODE_VERSION=2.0.0-local-debug \
+     bun run --define=OPENCODE_VERSION=process.env.OPENCODE_VERSION src/index.ts serve \
+     --service --hostname 127.0.0.1 --port 3084
+   ```
+
+   - O `XDG_STATE_HOME` customizado isola o registro
+     (`/tmp/opencode/devsvc/opencode/service-local.json`).
+   - **Nunca sobrescrever** `~/.local/state/opencode/service.json` — é o
+     registro do serviço real do usuário.
+
+3. **Desktop em modo reuse** (adota o serviço sem spawn; `version=undefined`,
+   sem gate). De `packages/desktop`:
+
+   ```bash
+   OPENCODE_DESKTOP_REUSE_SERVER=1 \
+   OPENCODE_DESKTOP_REUSE_SERVICE_FILE=/tmp/opencode/devsvc/opencode/service-local.json \
+   OPENCODE_VERSION=2.0.0-local-debug NO_SANDBOX=1 \
+   OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT=9222 \
+   xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+     bun run dev -- -- -- --disable-gpu --disable-dev-shm-usage
+   ```
+
+   - Flags do Electron só passam por **três `--`** (`bun run dev -- -- --
+     <flags>`); `ELECTRON_CLI_ARGS` não funciona (o cac@7.0.0 sobrescreve a
+     env var com `[]`).
+   - `NO_SANDBOX=1` é o gancho do electron-vite para injetar `--no-sandbox`
+     (passar `--no-sandbox` como argv falha com CACError).
+   - `--disable-dev-shm-usage` é obrigatório dentro de sandbox: o `/dev/shm`
+     do Docker tem 64 MB e o renderer do Electron crasha (exitCode 5) ao montar
+     os side panels dos plugins sem ele.
+   - No background do harness, use `setsid` para detachar.
+   - Builds dev abrem CDP em `127.0.0.1:9222` por padrão (`curl --noproxy '*'`
+     nos endpoints; o `pageId` muda a cada relançamento/reload).
+
+4. **Validação dos painéis**:
+
+   - O painel abre pela **command palette** (`Ctrl+K` → ex. "Open Statistics")
+     ou pelo botão **"+"** (`Add tab`) da side region; ele **não** aparece no
+     menu "More options" da sessão.
+   - Comandos de painel exigem sessão real (`ctx.sessions.current()`); a rota
+     de draft (`/new-session?draftId=...`) é no-op.
+   - Conferir conexão em Settings › Server e plugins em Settings › Extensions ›
+     Plugins (troque o dropdown do servidor se preciso).
+   - Probe do serviço:
+     `curl --noproxy '*' -u 'opencode:<senha do registro>' http://127.0.0.1:3084/api/plugin`.
+   - Se a GUI do plugin não aparecer na palette, recarregue a página uma vez
+     (o fetch inicial do renderer pode racear com o host de plugins do main).
+   - Teclas sintéticas via CDP não disparam o keymap do app: para exercitar um
+     keybind, use a palette ou eventos de teclado reais.
+
+5. **Teardown**: mate o desktop e o serviço dev (pids explícitos); nunca toque
+   no serviço real do usuário.
+
 ## Adicionando um componente
 
 1. Tool: crie `tools/<nome>.ts` exportando `tool({...})` (SDK antigo
