@@ -112,28 +112,23 @@ Use `StatusChip` do shared (`neutral | info | success | warning | danger`).
 Pill 999, `padding: 1px 6px`, `10.5px / 600`, cores de `--v2-state-*`. Nunca use
 o mesmo token do fundo do cartão para a tag.
 
-Para a identidade da origem dos dados use o `ServerChip` do shared: mostra a
-qual server (ou ao desktop) o painel pertence, juntando o `ServerRef` do app
-(nome/url/flags) com o bloco de processo do server que o RPC `status` do plugin
-reporta (pid, hostname, versão, caminho do banco). Renderiza só os campos
-conhecidos, degrada para o `fallback` quando não há nome nem url e nunca falha.
-O copy traduzido (rótulo de fallback, tooltip) fica no `i18n.ts` do plugin; o
-componente não tem strings de usuário. O bloco `server` do RPC é opcional
-(retrocompatível com servers antigos) e o chip cai no `server.info()` do app
-enquanto ele não chega.
+A origem dos dados não usa chip: nas telas globais o `ServerSelect` do head
+mostra o server selecionado; nos panels a origem é implícita — o server da
+sessão roteada. O `ServerChip` do shared foi aposentado (redundante nos dois
+casos, 2026-12-08).
 
 **Regra de origem única**: a tela de um plugin nunca exibe dados híbridos — o
 dado que ela mostra pertence **ou** ao host (o server que roda o plugin) **ou**
-ao desktop (o processo main do app), nunca a ambos. A origem é mostrada uma
-única vez por tela: pelo `ServerChip` nos panels (sem seletor) e pelo próprio
-`ServerSelect` nas telas globais. Os blocos `server` dos `doctor`
+ao desktop (o processo main do app), nunca a ambos. A origem é única por tela:
+implícita nos panels (o server da sessão roteada) e visível no `ServerSelect`
+do head nas telas globais. Os blocos `server` dos `doctor`
 (superfície para o agente) mantêm pid/hostname/appVersion/dbPath e não são
 afetados por esta regra.
 
 **Binding por superfície** (2026-12-08): o dado de cada server vive no server
 (cada `notes.db`/`plans.db`/`index.db` pertence ao processo que o roda), então
-- **panels** ligam ao server **da sessão roteada** (`session.server.client.rpc`)
-  e o chip mostra esse server;
+- **panels** ligam ao server **da sessão roteada** (`session.server.client.rpc`);
+  a origem é implícita (nenhum chip);
 - **telas globais** (overlays de `plans` e `notes`) usam o `ServerSelect` do
   shared (`useServerSelection`): enumera `ctx.servers.list()`, lembra a última
   escolha por tela (`ctx.storage`) e cai para o server da sessão e depois para
@@ -143,15 +138,8 @@ afetados por esta regra.
 globais fica no **head do overlay, à esquerda**, com o botão de fechar à
 direita (`space-between`), em todos os overlays (`plans` e `notes`); o head
 não traz título visível (o modal guarda o nome acessível via `aria-label`).
-Nas telas globais **não há `ServerChip`** ao lado da contagem — o seletor do
-head já mostra a origem e um chip ali seria redundante; o `ServerChip` fica só
-nos **panels**, ao lado da contagem, mostrando o server da sessão roteada.
-
-`ServerChip` junta o `ServerRef` do app com o bloco `server` opcional que o RPC
-`status` do plugin reporta (pid/hostname/versão/db); renderiza só os campos
-conhecidos, degrada para o `fallback` traduzido e nunca falha. O bloco `server`
-é retrocompatível: enquanto o server não o reporta, o chip cai no
-`server.info()` do app.
+Não há `ServerChip` em lugar nenhum: nas telas globais o seletor do head já
+mostra a origem; nos panels a origem (o server da sessão) é implícita.
 
 ## 8. Botões e ações
 
