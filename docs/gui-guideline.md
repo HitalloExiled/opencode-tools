@@ -112,6 +112,15 @@ Use `StatusChip` do shared (`neutral | info | success | warning | danger`).
 Pill 999, `padding: 1px 6px`, `10.5px / 600`, cores de `--v2-state-*`. Nunca use
 o mesmo token do fundo do cartão para a tag.
 
+Para a identidade do server use o `ServerChip` do shared: mostra em qual server
+o painel carregou, juntando o `ServerRef` do app (nome/url/flags) com o bloco de
+processo do server que o RPC `status` do plugin reporta (pid, hostname, versão,
+caminho do banco). Renderiza só os campos conhecidos, degrada para o `fallback`
+quando não há nome nem url e nunca falha. O copy traduzido (rótulo de fallback,
+tooltip) fica no `i18n.ts` do plugin; o componente não tem strings de usuário.
+O bloco `server` do RPC é opcional (retrocompatível com servers antigos) e o
+chip cai no `server.info()` do app enquanto ele não chega.
+
 ## 8. Botões e ações
 
 | Situação | Componente |
