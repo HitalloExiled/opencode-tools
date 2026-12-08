@@ -124,8 +124,9 @@ enquanto ele não chega.
 
 **Regra de origem única**: a tela de um plugin nunca exibe dados híbridos — o
 dado que ela mostra pertence **ou** ao host (o server que roda o plugin) **ou**
-ao desktop (o processo main do app), nunca a ambos. Um único chip por tela,
-mostrando a única origem do dado exibido. Os blocos `server` dos `doctor`
+ao desktop (o processo main do app), nunca a ambos. A origem é mostrada uma
+única vez por tela: pelo `ServerChip` nos panels (sem seletor) e pelo próprio
+`ServerSelect` nas telas globais. Os blocos `server` dos `doctor`
 (superfície para o agente) mantêm pid/hostname/appVersion/dbPath e não são
 afetados por esta regra.
 
@@ -136,14 +137,15 @@ afetados por esta regra.
 - **telas globais** (overlays de `plans` e `notes`) usam o `ServerSelect` do
   shared (`useServerSelection`): enumera `ctx.servers.list()`, lembra a última
   escolha por tela (`ctx.storage`) e cai para o server da sessão e depois para
-  o builtin — o chip mostra o server **selecionado**, uma origem por tela.
+  o builtin — o seletor mostra o server **selecionado**, uma origem por tela.
 
 **Localização canônica do seletor** (2026-12-08): o `ServerSelect` das telas
 globais fica no **head do overlay, à esquerda**, com o botão de fechar à
 direita (`space-between`), em todos os overlays (`plans` e `notes`); o head
 não traz título visível (o modal guarda o nome acessível via `aria-label`).
-O `ServerChip` fica no header de conteúdo de cada tela, ao lado da contagem —
-um chip por tela, mostrando a única origem do dado exibido.
+Nas telas globais **não há `ServerChip`** ao lado da contagem — o seletor do
+head já mostra a origem e um chip ali seria redundante; o `ServerChip` fica só
+nos **panels**, ao lado da contagem, mostrando o server da sessão roteada.
 
 `ServerChip` junta o `ServerRef` do app com o bloco `server` opcional que o RPC
 `status` do plugin reporta (pid/hostname/versão/db); renderiza só os campos
