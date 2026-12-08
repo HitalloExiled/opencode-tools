@@ -125,11 +125,24 @@ enquanto ele não chega.
 **Regra de origem única**: a tela de um plugin nunca exibe dados híbridos — o
 dado que ela mostra pertence **ou** ao host (o server que roda o plugin) **ou**
 ao desktop (o processo main do app), nunca a ambos. Um único chip por tela,
-mostrando a única origem do dado exibido: `plans`/`memory`/`stats` → o server
-(GUI lê via `session.server.client.rpc`); `notes` → o desktop main (GUI lê via
-IPC `ctx.main`, chip `desktop` + caminho do `notes.db`). Os blocos `server` dos
-`doctor` (superfície para o agente) mantêm pid/hostname/appVersion/dbPath e não
-são afetados por esta regra.
+mostrando a única origem do dado exibido. Os blocos `server` dos `doctor`
+(superfície para o agente) mantêm pid/hostname/appVersion/dbPath e não são
+afetados por esta regra.
+
+**Binding por superfície** (2026-12-08): o dado de cada server vive no server
+(cada `notes.db`/`plans.db`/`index.db` pertence ao processo que o roda), então
+- **panels** ligam ao server **da sessão roteada** (`session.server.client.rpc`)
+  e o chip mostra esse server;
+- **telas globais** (overlays de `plans` e `notes`) usam o `ServerSelect` do
+  shared (`useServerSelection`): enumera `ctx.servers.list()`, lembra a última
+  escolha por tela (`ctx.storage`) e cai para o server da sessão e depois para
+  o builtin — o chip mostra o server **selecionado**, uma origem por tela.
+
+`ServerChip` junta o `ServerRef` do app com o bloco `server` opcional que o RPC
+`status` do plugin reporta (pid/hostname/versão/db); renderiza só os campos
+conhecidos, degrada para o `fallback` traduzido e nunca falha. O bloco `server`
+é retrocompatível: enquanto o server não o reporta, o chip cai no
+`server.info()` do app.
 
 ## 8. Botões e ações
 
