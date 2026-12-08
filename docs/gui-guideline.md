@@ -139,10 +139,11 @@ afetados por esta regra.
   o builtin — o chip mostra o server **selecionado**, uma origem por tela.
 
 **Localização canônica do seletor** (2026-12-08): o `ServerSelect` das telas
-globais fica no **head do overlay**, à esquerda do botão de fechar (lado
-direito), em todos os overlays (`plans` e `notes`); o `ServerChip` fica no
-header de conteúdo de cada tela, ao lado da contagem — um chip por tela,
-mostrando a única origem do dado exibido.
+globais fica no **head do overlay, à esquerda**, com o botão de fechar à
+direita (`space-between`), em todos os overlays (`plans` e `notes`); o head
+não traz título visível (o modal guarda o nome acessível via `aria-label`).
+O `ServerChip` fica no header de conteúdo de cada tela, ao lado da contagem —
+um chip por tela, mostrando a única origem do dado exibido.
 
 `ServerChip` junta o `ServerRef` do app com o bloco `server` opcional que o RPC
 `status` do plugin reporta (pid/hostname/versão/db); renderiza só os campos
