@@ -112,14 +112,24 @@ Use `StatusChip` do shared (`neutral | info | success | warning | danger`).
 Pill 999, `padding: 1px 6px`, `10.5px / 600`, cores de `--v2-state-*`. Nunca use
 o mesmo token do fundo do cartão para a tag.
 
-Para a identidade do server use o `ServerChip` do shared: mostra em qual server
-o painel carregou, juntando o `ServerRef` do app (nome/url/flags) com o bloco de
-processo do server que o RPC `status` do plugin reporta (pid, hostname, versão,
-caminho do banco). Renderiza só os campos conhecidos, degrada para o `fallback`
-quando não há nome nem url e nunca falha. O copy traduzido (rótulo de fallback,
-tooltip) fica no `i18n.ts` do plugin; o componente não tem strings de usuário.
-O bloco `server` do RPC é opcional (retrocompatível com servers antigos) e o
-chip cai no `server.info()` do app enquanto ele não chega.
+Para a identidade da origem dos dados use o `ServerChip` do shared: mostra a
+qual server (ou ao desktop) o painel pertence, juntando o `ServerRef` do app
+(nome/url/flags) com o bloco de processo do server que o RPC `status` do plugin
+reporta (pid, hostname, versão, caminho do banco). Renderiza só os campos
+conhecidos, degrada para o `fallback` quando não há nome nem url e nunca falha.
+O copy traduzido (rótulo de fallback, tooltip) fica no `i18n.ts` do plugin; o
+componente não tem strings de usuário. O bloco `server` do RPC é opcional
+(retrocompatível com servers antigos) e o chip cai no `server.info()` do app
+enquanto ele não chega.
+
+**Regra de origem única**: a tela de um plugin nunca exibe dados híbridos — o
+dado que ela mostra pertence **ou** ao host (o server que roda o plugin) **ou**
+ao desktop (o processo main do app), nunca a ambos. Um único chip por tela,
+mostrando a única origem do dado exibido: `plans`/`memory`/`stats` → o server
+(GUI lê via `session.server.client.rpc`); `notes` → o desktop main (GUI lê via
+IPC `ctx.main`, chip `desktop` + caminho do `notes.db`). Os blocos `server` dos
+`doctor` (superfície para o agente) mantêm pid/hostname/appVersion/dbPath e não
+são afetados por esta regra.
 
 ## 8. Botões e ações
 
