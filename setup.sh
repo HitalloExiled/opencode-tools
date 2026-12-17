@@ -129,9 +129,23 @@ ensure_plans_plugin() {
   link "$ROOT/plugins/plans" "$CONFIG_DIR/plugins/plans" || true
 }
 
+# True when the plugin's GUI uses the Psychoscript contract: ./gui-experimental
+# exports gui/plugin.toml and the GUI is plain CommonJS — no build step. The
+# legacy vite build cannot compile against @opencode/plugin 2.6+ anyway (it
+# dropped dist/gui/vite.js), so skip it instead of warning.
+gui_new_contract() {
+  local pkg="$1/package.json"
+  [ -f "$pkg" ] || return 1
+  grep -A2 '"./gui-experimental"' "$pkg" | grep -q '\.toml'
+}
+
 build_plans_gui() {
   local d="$ROOT/plugins/plans"
   [ -f "$d/package.json" ] || return 0
+  if gui_new_contract "$d"; then
+    say "  gui    : plans usa o contrato Psychoscript (gui/plugin.toml, sem build)"
+    return 0
+  fi
   if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
     say "  gui    : plans compilado (dist/gui-experimental.cjs)"
   else
@@ -182,6 +196,10 @@ ensure_lsp_plugin() {
 build_stats_gui() {
   local d="$ROOT/plugins/stats"
   [ -f "$d/package.json" ] || return 0
+  if gui_new_contract "$d"; then
+    say "  gui    : stats usa o contrato Psychoscript (gui/plugin.toml, sem build)"
+    return 0
+  fi
   if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
     say "  gui    : stats compilado (dist/gui-experimental.cjs)"
   else
@@ -192,6 +210,10 @@ build_stats_gui() {
 build_memory_gui() {
   local d="$ROOT/plugins/memory"
   [ -f "$d/package.json" ] || return 0
+  if gui_new_contract "$d"; then
+    say "  gui    : memory usa o contrato Psychoscript (gui/plugin.toml, sem build)"
+    return 0
+  fi
   if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
     say "  gui    : memory compilado (dist/gui-experimental.cjs)"
   else
