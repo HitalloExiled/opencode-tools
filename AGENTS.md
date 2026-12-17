@@ -182,63 +182,45 @@ and relative imports into `shared/`.
 
 ## Validating plugin UI in the OpenCode desktop
 
-The side panels can be validated live in the desktop app in dev mode. The full
-pt-BR procedure (manual dev service, reuse mode, teardown) is in
-**`README.md`** § "Subir o OpenCode desktop para validar UI". The mechanical
-gotchas, verified on this machine:
+**Rule: every UI implementation is validated in the desktop — no exceptions.**
+Any change to a panel, dialog, slot, pill, overlay or form (new or modified) must
+be brought up in the OpenCode desktop and confirmed visually, with a screenshot as
+evidence, before it counts as done. `bun test` + typecheck prove the function; the
+desktop proves the screen. For UI work the desktop step is mandatory, not
+optional — only pure server-logic with no UI surface may rely on tests alone.
 
-- Build the GUI bundle with `npm run gui:build` in the plugin dir
-  (`dist/gui-experimental.cjs`, unversioned); the dev service serves it at
-  `/api/plugin/gui?id=<id>`.
-- Run the dev service by hand from `packages/cli` with a custom
-  `XDG_STATE_HOME` (isolated record under `/tmp/opencode/devsvc/…/service-local.json`);
-  the desktop then adopts it via `OPENCODE_DESKTOP_REUSE_SERVER=1` +
-  `OPENCODE_DESKTOP_REUSE_SERVICE_FILE=…`. Never overwrite
-  `~/.local/state/opencode/service.json` — it is the user's real service.
-  The default isolated mode crash-loops against a cold dev service
-  (`Service.ensure` SIGTERM loop + port fight on `/api/info` probe timeouts).
-- Electron flags only pass through **triple `--`** (`bun run dev -- -- --
-  <flags>`); `ELECTRON_CLI_ARGS` is clobbered by cac@7.0.0. `NO_SANDBOX=1` is
-  the electron-vite hook for `--no-sandbox`. `--disable-dev-shm-usage` is
-  mandatory in sandboxes (Docker `/dev/shm` is 64 MB; the renderer exits 5 when
-  mounting plugin side panels without it). Use `setsid` for background runs;
-  dev builds expose CDP on `127.0.0.1:9222`.
-- Panels open from the **command palette** (`Ctrl+K`) or the side-region
-  **"+"** — not from the session "More options" menu. Synthetic CDP key events
-  do not fire the app keymap, so exercise keybinds via the palette.
-- Panel commands need a real session (`ctx.sessions.current()`); the draft
-  route is a no-op. If a plugin GUI is missing from the palette, reload the
-  page once (the renderer's initial fetch can race the main plugin host).
+The 2.6.x desktop is a native **Rune** app (Rust ELF), not Electron, installed
+persistently in the sandbox. The mechanical gotchas, verified on this machine:
 
-**When it is worth it, and when it is not.** The desktop + devtools is an
-acceptance and timing tool, not a logic-verification tool: open it when the
-missing evidence is "the screen behaves"; stay on `bun test` + typecheck when
-it is "the function is right" — tests prove it faster and cheaper.
+- Binary + launcher (persistent, survives restarts; `/tmp` is wiped):
+  `/home/agent/.opencode/desktop/<version>/opencode` and
+  `/home/agent/.opencode/desktop/launch-desktop.sh [version]` (ensures Xvfb `:99`,
+  execs with `DISPLAY=:99`). It connects to the running service automatically.
+  Re-extract from the .deb if missing:
+  `https://opencode.ai/files/bin/<version>/opencode-desktop-linux-amd64.deb`.
+- Capture/interact on `:99`: `DISPLAY=:99 scrot out.png` (real PNG 1600x1000; the
+  read tool shows ~800x500, so read-coords ×2 = real) and
+  `DISPLAY=:99 xdotool mousemove X Y click 1` / `xdotool key --clearmodifiers …`.
+  The `computer-use` backend is a separate headless Wayland — drive `:99` with
+  scrot/xdotool, not it.
+- Panels open from the **command palette** (`Ctrl+K`) or the side-region **"+"**;
+  plugin commands also bind keys (stats `mod+shift+s` / `mod+shift+i`). Panel
+  commands need a real session (`ctx.sessions.current()`); the draft route is a
+  no-op. First boot may show "Enable plugin X?" dialogs — click Enable.
+- `gui/*.js` edits **hot-reload** into a running desktop (note #379) — no rebuild
+  or service restart for the GUI half; a window reload is only a fallback if the
+  app predates the plugin's contract. The plugin **server** half (RPC/hooks,
+  `index.ts`/`src/**`) needs a service restart to pick up changes.
+- Display libs (libxkbcommon-x11-0, libnss3, libgbm1, …) must be installed
+  system-wide (sudo); they survive restarts.
 
-Worth it when:
+Legacy: the Electron dev-mode procedure (dev service + reuse mode + triple-`--`
+flags + CDP on `:9222`; notes #262/#269) applied to ≤2.5.x and is superseded by
+the Rune desktop for 2.6.x — keep it only when you must run the v2.5.0 Electron
+reference.
 
-- the behavior is **temporal or live** (streaming, gauge dropping to zero on
-  idle, chart history across turns) — unit tests prove the pure function, not
-  the live sampling;
-- the change touches **plugin ↔ app-shell integration** (Panel/Command/MenuItem
-  registration, command palette, side region, slots, pills);
-- the change is **user-visible** and the branch protocol requires in-app
-  validation;
-- you are **reproducing a visual bug** before fixing it — reproducing first
-  avoids fixing the wrong side.
-
-Not worth it when:
-
-- the logic is already covered by tests (`bun test`, typecheck);
-- it is a refactor with no behavior change;
-- it is a mechanical rule (i18n PT-BR/EN-US, lint, typecheck);
-- the setup cost dominates: isolated service + xvfb + triple-`--` flags + the
-  CDP traps above cost more than the fix itself.
-
-Rule of thumb: a small pure-logic fix (<50 lines) → desktop optional; a change
-to registration, GUI or visible timing → desktop mandatory, with a screenshot
-as evidence — and record the steps if you discover a new gotcha (that is how
-this section came to be).
+Record the steps if you discover a new gotcha (that is how this section came to
+be).
 
 ## setup.sh (bootstrap)
 
