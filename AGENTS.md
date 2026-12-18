@@ -206,7 +206,15 @@ persistently in the sandbox. The mechanical gotchas, verified on this machine:
 - Panels open from the **command palette** (`Ctrl+K`) or the side-region **"+"**;
   plugin commands also bind keys (stats `mod+shift+s` / `mod+shift+i`). Panel
   commands need a real session (`ctx.sessions.current()`); the draft route is a
-  no-op. First boot may show "Enable plugin X?" dialogs — click Enable.
+  no-op.
+- Trust modal: "Enable plugin X?" appears at boot and after **every** plugin
+  edit (FilesChanged re-prompts; the `policies plugin.use` allow does not
+  suppress it — notes #400/#401). `scripts/desktop.sh` wraps the launch:
+  default = normal load (pointer focus intact) and `--dismiss` sends Tab →
+  Return (the dialog autofocuses "Not now"; Tab lands on "Enable"); `--dev` =
+  dev tier (`--plugin-dir` + `--plugin-hot` → Trust::NotNeeded, the modal never
+  appears) but dev tier breaks pointer focus in plugin `ui.field` globally
+  (notes #399/#405) — visual validation only; `--stop` kills the instance.
 - `gui/*.js` edits **hot-reload** into a running desktop (note #379) — no rebuild
   or service restart for the GUI half; a window reload is only a fallback if the
   app predates the plugin's contract. The plugin **server** half (RPC/hooks,
