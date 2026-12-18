@@ -9,10 +9,10 @@
 #               appear at boot and after every plugin edit; dismiss it with
 #               Tab → Return (autofocus is 'Not now'; Tab lands on 'Enable')
 #               or `--dismiss` below.
-#   --dev       dev tier: --plugin-dir + --plugin-hot → Trust::NotNeeded,
-#               the modal never appears. Caveat: dev tier breaks pointer
-#               focus in plugin ui.field (#399/#405) — visual validation
-#               only; focus work must validate on normal load.
+#   --dev       passes --plugin-dir + --plugin-hot, but the trust modal
+#               STILL appears (verified 2026-12-18, note #414) and dev tier
+#               breaks pointer focus in plugin ui.field (#399/#405) — not
+#               useful here; use normal load + --dismiss instead.
 #   --dismiss   send Tab → Return once (dismiss a modal that is up now).
 #   --stop      kill the running desktop instance (Xvfb stays up).
 #
@@ -57,8 +57,9 @@ if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
 fi
 
 if [ "$MODE" = "--dev" ]; then
-    # Dev tier: no trust prompt, hot reload; pointer focus is broken (#399).
-    echo "launching $BIN on DISPLAY=$DISPLAY (dev tier: --plugin-dir --plugin-hot, no trust modal)"
+    # Dev tier flags, but the trust modal still appears (note #414) and
+    # pointer focus is broken (#399) — not useful; normal load + --dismiss.
+    echo "launching $BIN on DISPLAY=$DISPLAY (--plugin-dir --plugin-hot; the trust modal still appears — dismiss with: $0 --dismiss)"
     exec "$BIN" --plugin-dir "$PLUGINS" --plugin-hot
 fi
 
