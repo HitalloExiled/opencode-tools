@@ -1,0 +1,6 @@
+#:schema ../../../plugins/notes/node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "fieldlab"
+name = "Field Lab"
+version = "0.0.1"
+contract = "1.21"
+description = "Isolation harness: ui.field layer variants with an on-screen focus status for the click-to-focus diagnosis"

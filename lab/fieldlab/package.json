@@ -1,0 +1,13 @@
+{
+  "name": "opencode-fieldlab",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Isolation harness for the ui.field click-to-focus problem: layer variants with an on-screen focus status line.",
+  "exports": {
+    ".": {
+      "import": "./index.js"
+    },
+    "./gui-experimental": "./gui/plugin.toml"
+  }
+}
