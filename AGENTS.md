@@ -5,6 +5,20 @@ layer: agent skills + agents, and the OpenCode plugins
 vendored as **git submodules**. The product code mostly lives *inside the
 submodules*, not here — read that before touching anything.
 
+Two project knowledge files back the Rune-desktop work (they live in the repo,
+not in machine-local notes, so they survive compaction and new machines):
+
+- [`opencode-rune.md`](opencode-rune.md) — engine/contract semantics for the
+  native Rune desktop + Psychoscript (hover, `grow`/layout, drag & drop, theme
+  tokens, desktop operation): measured discoveries, cited to source. Read it
+  before diagnosing any hover/layout/drag behavior.
+- [`.opencode/skills/opencode-desktop/SKILL.md`](.opencode/skills/opencode-desktop/SKILL.md) —
+  the operational recipe to bring up, drive and capture evidence from the
+  desktop (launch, scrot/xdotool, pixel measurement, ffmpeg video). It is a
+  **project skill** under `.opencode/skills/`: OpenCode discovers it natively
+  when working in this repo — it is NOT globally installed by `setup.sh`. Load
+  it as the `opencode-desktop` skill whenever validating a UI change.
+
 ## ⚠️ Submodule dependency (read this first)
 
 `opencode-tools` does **not** contain the plugin source. Five submodules are
@@ -109,6 +123,7 @@ parent points at a SHA that doesn't exist upstream yet. Keep the parent's
 opencode-tools/
 ├── setup.sh            # the ONLY OpenCode coupling: links + DB + deps bootstrap
 ├── agents/             # versioned agent definitions (Senior.md, Research.md)
+├── .opencode/          # project skills (skills/<id>/SKILL.md) — OpenCode discovers natively; NOT globally installed
 ├── plugins/
 │   ├── memory/         # SUBMODULE → opencode-memory
 │   ├── notes/          # SUBMODULE → opencode-notes (its own AGENTS.md)
@@ -181,6 +196,14 @@ hex colors, tokens that do not exist, PT literals outside `i18n.ts`/`setup.tsx`
 and relative imports into `shared/`.
 
 ## Validating plugin UI in the OpenCode desktop
+
+The full operational recipe — launch, drive with scrot/xdotool, measure pixels,
+record video — is the **`opencode-desktop` project skill**
+([`.opencode/skills/opencode-desktop/SKILL.md`](.opencode/skills/opencode-desktop/SKILL.md),
+discovered natively by OpenCode); load it when doing this. Engine/contract
+semantics (hover, layout, drag & drop, tokens) are in
+[`opencode-rune.md`](opencode-rune.md). This section keeps the repo-specific
+gotchas.
 
 **Rule: every UI implementation is validated in the desktop — no exceptions.**
 Any change to a panel, dialog, slot, pill, overlay or form (new or modified) must
