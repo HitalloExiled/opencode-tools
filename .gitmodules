@@ -21,3 +21,7 @@
 	path = shared
 	url = git@github.com:HitalloExiled/opencode-shared.git
 	branch = main
+[submodule "plugins/threads"]
+	path = plugins/threads
+	url = https://github.com/HitalloExiled/opencode-threads.git
+	branch = main
