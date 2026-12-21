@@ -6,7 +6,7 @@
   "description": "Tools e skills do agente + bootstrap de maquina (memoria em SQLite).",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "bun test plugins/memory/test plugins/notes/test plugins/plans/test plugins/stats/test plugins/lsp/test",
+    "test": "bun test plugins/memory/test plugins/notes/test plugins/plans/test plugins/stats/test plugins/lsp/test plugins/threads/test",
     "lint:gui": "bash scripts/gui-lint.sh"
   },
   "devDependencies": {

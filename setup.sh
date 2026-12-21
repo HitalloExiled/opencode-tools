@@ -23,6 +23,8 @@ MEM_DIR="$DATA_HOME/opencode/memory"
 NEW_DB="$MEM_DIR/notes.db"
 PLANS_DIR="$DATA_HOME/opencode/plans"
 PLANS_DB="$PLANS_DIR/plans.db"
+THREADS_DIR="$DATA_HOME/opencode/threads"
+THREADS_DB="$THREADS_DIR/threads.db"
 
 MODE=setup
 
@@ -45,6 +47,8 @@ while [ $# -gt 0 ]; do
       NEW_DB="$MEM_DIR/notes.db"
       PLANS_DIR="$2/data/opencode/plans"
       PLANS_DB="$PLANS_DIR/plans.db"
+      THREADS_DIR="$2/data/opencode/threads"
+      THREADS_DB="$THREADS_DIR/threads.db"
       shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "opcao desconhecida: $1" >&2; usage; exit 2 ;;
@@ -193,6 +197,21 @@ ensure_lsp_plugin() {
   link "$ROOT/plugins/lsp" "$CONFIG_DIR/plugins/lsp" || true
 }
 
+ensure_threads_plugin() {
+  # Direct messaging between agent sessions lives in the opencode-threads repo,
+  # vendored here as a git submodule (plugins/threads). Its GUI is TypeScript
+  # (built by build_threads_gui below); the tools/RPC are consumed as TS.
+  if [ ! -f "$ROOT/plugins/threads/index.ts" ]; then
+    if git -C "$ROOT" submodule update --init plugins/threads >/dev/null 2>&1; then
+      say "  submodule: plugins/threads inicializado (opencode-threads)"
+    else
+      warn "submodule plugins/threads ausente e git submodule update falhou (offline?); o plugin nao vai carregar"
+      return 1
+    fi
+  fi
+  link "$ROOT/plugins/threads" "$CONFIG_DIR/plugins/threads" || true
+}
+
 build_stats_gui() {
   local d="$ROOT/plugins/stats"
   [ -f "$d/package.json" ] || return 0
@@ -218,6 +237,20 @@ build_memory_gui() {
     say "  gui    : memory compilado (dist/gui-experimental.cjs)"
   else
     warn "gui    : nao consegui compilar memory (npm run gui:build)"
+  fi
+}
+
+# threads ALSO uses the Psychoscript contract (./gui-experimental -> .toml), so
+# gui_new_contract() would skip it — but its GUI is TypeScript (gui/*.ts)
+# compiled to CommonJS by tsc into gui/dist/, so the build MUST run. This is
+# the one plugin whose GUI needs a build step despite the new contract.
+build_threads_gui() {
+  local d="$ROOT/plugins/threads"
+  [ -f "$d/package.json" ] || return 0
+  if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
+    say "  gui    : threads compilado (gui/dist/init.js)"
+  else
+    warn "gui    : nao consegui compilar threads (npm run gui:build)"
   fi
 }
 
@@ -450,7 +483,7 @@ cmd_check() {
     f="$CONFIG_DIR/agents/$(basename "$a")"
     if [ -e "$f" ]; then say "  agent   : $f"; else say "  agent   : (ausente) $f"; failed=1; fi
   done
-  for f in "$CONFIG_DIR/plugins/memory" "$CONFIG_DIR/plugins/notes" "$CONFIG_DIR/plugins/plans" "$CONFIG_DIR/plugins/stats" "$CONFIG_DIR/plugins/lsp"; do
+  for f in "$CONFIG_DIR/plugins/memory" "$CONFIG_DIR/plugins/notes" "$CONFIG_DIR/plugins/plans" "$CONFIG_DIR/plugins/stats" "$CONFIG_DIR/plugins/lsp" "$CONFIG_DIR/plugins/threads"; do
     if [ -e "$f" ]; then say "  plugin  : $f"; else say "  plugin  : (ausente) $f"; failed=1; fi
   done
   if [ -f "$ROOT/shared/dist/gui/index.js" ]; then
@@ -470,6 +503,7 @@ cmd_check() {
   done
   say "  banco   : $NEW_DB"
   say "  planos  : $PLANS_DB"
+  say "  threads : $THREADS_DB"
 
   if [ "$failed" = 0 ]; then
     say ""
@@ -502,6 +536,7 @@ cmd_remove() {
   unlink_ours "$CONFIG_DIR/plugins/plans"
   unlink_ours "$CONFIG_DIR/plugins/stats"
   unlink_ours "$CONFIG_DIR/plugins/lsp"
+  unlink_ours "$CONFIG_DIR/plugins/threads"
   unlink_ours "$CONFIG_DIR/plugins/toolbelt"   # nome antigo
 
   # Drop the local shared link (node_modules is generated; never touch
@@ -559,18 +594,20 @@ cmd_setup() {
   step "3/5 agents"
   ensure_agents
 
-  step "4/5 plugins (memory + notes + plans + stats + lsp)"
+  step "4/5 plugins (memory + notes + plans + stats + lsp + threads)"
   ensure_shared
   ensure_memory_plugin
   ensure_notes_plugin
   ensure_plans_plugin
   ensure_stats_plugin
   ensure_lsp_plugin
+  ensure_threads_plugin
   install_plugin_deps
   link_shared
   build_plans_gui
   build_memory_gui
   build_stats_gui
+  build_threads_gui
 
   step "5/5 verificacao"
   mkdir -p "$MEM_DIR" 2>/dev/null || true
@@ -584,6 +621,11 @@ cmd_setup() {
     say "  planos: ok ($PLANS_DB)"
   else
     say "  planos: sera criado no primeiro uso ($PLANS_DB)"
+  fi
+  if [ -f "$THREADS_DB" ]; then
+    say "  threads: ok ($THREADS_DB)"
+  else
+    say "  threads: sera criado no primeiro uso ($THREADS_DB)"
   fi
   if check_notes_store >/dev/null; then
     say "  sqlite: ok (node:sqlite, FTS5)"
