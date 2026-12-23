@@ -25,3 +25,7 @@
 	path = plugins/threads
 	url = https://github.com/HitalloExiled/opencode-threads.git
 	branch = main
+[submodule "plugins/video-inline"]
+	path = plugins/video-inline
+	url = https://github.com/HitalloExiled/opencode-video-inline.git
+	branch = main
