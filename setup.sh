@@ -197,6 +197,21 @@ ensure_lsp_plugin() {
   link "$ROOT/plugins/lsp" "$CONFIG_DIR/plugins/lsp" || true
 }
 
+ensure_video_inline_plugin() {
+  # Inlining Rune-composer video uploads into native prompt files lives in
+  # the opencode-video-inline repo, vendored here as a git submodule
+  # (plugins/video-inline). No GUI, no tools, no database.
+  if [ ! -f "$ROOT/plugins/video-inline/index.ts" ]; then
+    if git -C "$ROOT" submodule update --init plugins/video-inline >/dev/null 2>&1; then
+      say "  submodule: plugins/video-inline inicializado (opencode-video-inline)"
+    else
+      warn "submodule plugins/video-inline ausente e git submodule update falhou (offline?); o plugin nao vai carregar"
+      return 1
+    fi
+  fi
+  link "$ROOT/plugins/video-inline" "$CONFIG_DIR/plugins/video-inline" || true
+}
+
 ensure_threads_plugin() {
   # Direct messaging between agent sessions lives in the opencode-threads repo,
   # vendored here as a git submodule (plugins/threads). Its GUI is TypeScript
@@ -537,6 +552,7 @@ cmd_remove() {
   unlink_ours "$CONFIG_DIR/plugins/stats"
   unlink_ours "$CONFIG_DIR/plugins/lsp"
   unlink_ours "$CONFIG_DIR/plugins/threads"
+  unlink_ours "$CONFIG_DIR/plugins/video-inline"
   unlink_ours "$CONFIG_DIR/plugins/toolbelt"   # nome antigo
 
   # Drop the local shared link (node_modules is generated; never touch
@@ -594,7 +610,7 @@ cmd_setup() {
   step "3/5 agents"
   ensure_agents
 
-  step "4/5 plugins (memory + notes + plans + stats + lsp + threads)"
+  step "4/5 plugins (memory + notes + plans + stats + lsp + threads + video-inline)"
   ensure_shared
   ensure_memory_plugin
   ensure_notes_plugin
@@ -602,6 +618,7 @@ cmd_setup() {
   ensure_stats_plugin
   ensure_lsp_plugin
   ensure_threads_plugin
+  ensure_video_inline_plugin
   install_plugin_deps
   link_shared
   build_plans_gui
