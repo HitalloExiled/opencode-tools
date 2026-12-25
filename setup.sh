@@ -133,27 +133,17 @@ ensure_plans_plugin() {
   link "$ROOT/plugins/plans" "$CONFIG_DIR/plugins/plans" || true
 }
 
-# True when the plugin's GUI uses the Psychoscript contract: ./gui-experimental
-# exports gui/plugin.toml and the GUI is plain CommonJS — no build step. The
-# legacy vite build cannot compile against @opencode/plugin 2.6+ anyway (it
-# dropped dist/gui/vite.js), so skip it instead of warning.
-gui_new_contract() {
-  local pkg="$1/package.json"
-  [ -f "$pkg" ] || return 1
-  grep -A2 '"./gui-experimental"' "$pkg" | grep -q '\.toml'
-}
-
-build_plans_gui() {
-  local d="$ROOT/plugins/plans"
+# Every GUI plugin builds the same way (ADR 0001): esbuild compiles the
+# Psychoscript sources in src/gui/ into the single CJS bundle gui/dist/init.js,
+# which is all the loader sees. The legacy vite/Solid path is gone.
+build_gui() {
+  local name="$1"
+  local d="$ROOT/plugins/$name"
   [ -f "$d/package.json" ] || return 0
-  if gui_new_contract "$d"; then
-    say "  gui    : plans usa o contrato Psychoscript (gui/plugin.toml, sem build)"
-    return 0
-  fi
   if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
-    say "  gui    : plans compilado (dist/gui-experimental.cjs)"
+    say "  gui    : $name compilado (gui/dist/init.js)"
   else
-    warn "gui    : nao consegui compilar plans (npm run gui:build)"
+    warn "gui    : nao consegui compilar $name (npm run gui:build)"
   fi
 }
 
@@ -215,7 +205,7 @@ ensure_video_inline_plugin() {
 ensure_threads_plugin() {
   # Direct messaging between agent sessions lives in the opencode-threads repo,
   # vendored here as a git submodule (plugins/threads). Its GUI is TypeScript
-  # (built by build_threads_gui below); the tools/RPC are consumed as TS.
+  # (bundled by esbuild via build_gui below); the tools/RPC are consumed as TS.
   if [ ! -f "$ROOT/plugins/threads/index.ts" ]; then
     if git -C "$ROOT" submodule update --init plugins/threads >/dev/null 2>&1; then
       say "  submodule: plugins/threads inicializado (opencode-threads)"
@@ -225,48 +215,6 @@ ensure_threads_plugin() {
     fi
   fi
   link "$ROOT/plugins/threads" "$CONFIG_DIR/plugins/threads" || true
-}
-
-build_stats_gui() {
-  local d="$ROOT/plugins/stats"
-  [ -f "$d/package.json" ] || return 0
-  if gui_new_contract "$d"; then
-    say "  gui    : stats usa o contrato Psychoscript (gui/plugin.toml, sem build)"
-    return 0
-  fi
-  if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
-    say "  gui    : stats compilado (dist/gui-experimental.cjs)"
-  else
-    warn "gui    : nao consegui compilar stats (npm run gui:build)"
-  fi
-}
-
-build_memory_gui() {
-  local d="$ROOT/plugins/memory"
-  [ -f "$d/package.json" ] || return 0
-  if gui_new_contract "$d"; then
-    say "  gui    : memory usa o contrato Psychoscript (gui/plugin.toml, sem build)"
-    return 0
-  fi
-  if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
-    say "  gui    : memory compilado (dist/gui-experimental.cjs)"
-  else
-    warn "gui    : nao consegui compilar memory (npm run gui:build)"
-  fi
-}
-
-# threads ALSO uses the Psychoscript contract (./gui-experimental -> .toml), so
-# gui_new_contract() would skip it — but its GUI is TypeScript (gui/*.ts)
-# compiled to CommonJS by tsc into gui/dist/, so the build MUST run. This is
-# the one plugin whose GUI needs a build step despite the new contract.
-build_threads_gui() {
-  local d="$ROOT/plugins/threads"
-  [ -f "$d/package.json" ] || return 0
-  if (cd "$d" && npm run gui:build --silent) >/dev/null 2>&1; then
-    say "  gui    : threads compilado (gui/dist/init.js)"
-  else
-    warn "gui    : nao consegui compilar threads (npm run gui:build)"
-  fi
 }
 
 SHARED_PKG="opencode-shared"
@@ -349,8 +297,8 @@ install_plugin_deps() {
       say "  deps   : $(basename "$d") ja presente em node_modules/"
       continue
     fi
-    # --legacy-peer-deps: @opencode/plugin declares an optional vite >= 6 peer
-    # while the plugins build against vite 5.
+    # --legacy-peer-deps: @opencode/plugin declares optional peers
+    # that npm only resolves with this flag.
     if command -v npm >/dev/null 2>&1 \
        && (cd "$d" && npm install --legacy-peer-deps --no-audit --no-fund --silent) >/dev/null 2>&1; then
       say "  deps   : $(basename "$d") instalado via npm"
@@ -621,10 +569,11 @@ cmd_setup() {
   ensure_video_inline_plugin
   install_plugin_deps
   link_shared
-  build_plans_gui
-  build_memory_gui
-  build_stats_gui
-  build_threads_gui
+  build_gui memory
+  build_gui notes
+  build_gui plans
+  build_gui stats
+  build_gui threads
 
   step "5/5 verificacao"
   mkdir -p "$MEM_DIR" 2>/dev/null || true

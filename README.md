@@ -491,7 +491,7 @@ desktop em modo dev. Pré-requisitos: `./setup.sh` já executado (submodules,
 instaladas no ambiente (Xvfb etc.).
 
 1. **Bundle da GUI do plugin**: `npm run gui:build` no diretório do plugin
-   (gera `dist/gui-experimental.cjs`, não versionado); o serviço dev serve o
+   (gera `gui/dist/init.js`, não versionado); o serviço dev serve o
    bundle em `/api/plugin/gui?id=<id>`.
 
 2. **Serviço dev manual** (evita o crash-loop do modo isolated, que é o default

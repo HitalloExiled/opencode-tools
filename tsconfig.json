@@ -12,5 +12,5 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": ["plugins/**/*.ts"],
-  "exclude": ["plugins/*/gui/**", "plugins/*/src/gui/**"]
+  "exclude": ["plugins/*/gui/**", "plugins/*/src/gui/**", "plugins/*/test/**"]
 }
