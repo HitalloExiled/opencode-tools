@@ -40,7 +40,9 @@ opencode-tools/
 │   ├── notes/           # plugin OpenCode V2 + skill + painel desktop (SUBMODULE → opencode-notes): tools notes.* direto no SQLite
 │   ├── plans/           # plugin OpenCode V2 + painel Planos (SUBMODULE → opencode-plans): tools plans.* + plans.db
 │   ├── stats/           # plugin OpenCode V2 + painel Estatísticas/System prompt (SUBMODULE → opencode-stats)
-│   └── lsp/             # plugin OpenCode V2 (SUBMODULE → opencode-lsp): tools lsp.* + diagnósticos em edições
+│   ├── lsp/             # plugin OpenCode V2 (SUBMODULE → opencode-lsp): tools lsp.* + diagnósticos em edições
+│   ├── threads/         # plugin OpenCode V2 (SUBMODULE → opencode-threads): mensagens diretas entre sessões + chat GUI
+│   └── video-inline/    # plugin OpenCode V2 (SUBMODULE → opencode-video-inline): videos do composer Rune viram prompt.files inline
 ├── shared/              # SUBMODULE → opencode-shared: kit de GUI comum (opencode-shared/gui)
 ├── docs/
 │   └── gui-guideline.md # contrato visual/comportamental dos painéis laterais
@@ -54,6 +56,8 @@ standalone [**opencode-memory**](https://github.com/HitalloExiled/opencode-memor
 [**opencode-plans**](https://github.com/HitalloExiled/opencode-plans),
 [**opencode-stats**](https://github.com/HitalloExiled/opencode-stats) e
 [**opencode-lsp**](https://github.com/HitalloExiled/opencode-lsp),
+[**opencode-threads**](https://github.com/HitalloExiled/opencode-threads) e
+[**opencode-video-inline**](https://github.com/HitalloExiled/opencode-video-inline),
 respectivamente. O código de GUI comum aos painéis mora em
 [**opencode-shared**](https://github.com/HitalloExiled/opencode-shared)
 (submodule `shared/`), consumido como o pacote `opencode-shared`:
@@ -425,6 +429,25 @@ os privilégios do OpenCode — configure só comandos confiáveis.
 A lista completa dos 34 servers built-in, com o comando de instalação de cada
 um, está em [`plugins/lsp/README.md`](plugins/lsp/README.md#installing-language-servers).
 
+## Plugin: video-inline
+
+Plugin (`plugins/video-inline/`, id `video-inline`; vendored como **git
+submodule** do repo
+[opencode-video-inline](https://github.com/HitalloExiled/opencode-video-inline))
+server-only, sem GUI, sem tools e sem banco. O composer Rune inlina imagens
+como `data:` URIs em `prompt.files`, mas trata vídeos como upload binário:
+grava os bytes em `/tmp/opencode/uploads/...` e envia só o path em
+`metadata.attachments` mais uma linha `Attached file: \`<path>\`` no texto.
+Como o servidor só materializa `prompt.files`, esses vídeos nunca chegam ao
+modelo como partes nativas. O plugin faz hook em `prompt` e, quando o modelo
+da sessão declara `video` em `capabilities.input`, lê o arquivo e anexa
+`prompt.files += {uri: "data:<mime>;base64,...", name}`, removendo a linha
+redundante quando sobra texto.
+
+Sem GUI: sem i18n, sem validação no desktop — só o hook e a lógica pura em
+`src/`. Diagnósticos best-effort em `/tmp/opencode/video-inline.log`
+(arquivos acima de 256 MiB são ignorados; dedupe por `name`).
+
 ## Desenvolvimento
 
 ```bash
@@ -468,7 +491,7 @@ desktop em modo dev. Pré-requisitos: `./setup.sh` já executado (submodules,
 instaladas no ambiente (Xvfb etc.).
 
 1. **Bundle da GUI do plugin**: `npm run gui:build` no diretório do plugin
-   (gera `dist/gui-experimental.cjs`, não versionado); o serviço dev serve o
+   (gera `gui/dist/init.js`, não versionado); o serviço dev serve o
    bundle em `/api/plugin/gui?id=<id>`.
 
 2. **Serviço dev manual** (evita o crash-loop do modo isolated, que é o default

@@ -50,15 +50,17 @@ Consequences:
   produces a dirty/invalid submodule state.
 - **The parent's typecheck/test only see submodule code once it is
   initialized** — an empty submodule dir means those files are absent.
-- **Plugins consume the shared GUI as a package**, never by a relative path:
-  `opencode-shared` is declared in each plugin's
-  `package.json` (pinned by commit). The checked-out `shared/` submodule is the
-  development tree; `setup.sh` links it into each plugin's `node_modules`.
+- **The Psychoscript GUIs are self-contained** (ADR 0001): each plugin bundles
+  its GUI with esbuild from `src/gui/` and imports nothing from `opencode-shared`
+  — except `threads`, which consumes `opencode-shared/gui-psychoscript`. The
+  checked-out `shared/` submodule is the development tree; `setup.sh` links it
+  into the plugins' `node_modules`.
 
 `setup.sh` automates all of this (see below): it runs
 `git submodule update --init` for all of them, symlinks the plugins into
-`~/.config/opencode/plugins/`, runs `npm install` inside each, and `npm link`s
-the shared package into the four plugins.
+`~/.config/opencode/plugins/`, runs `npm install` inside each, links the shared
+package in, and builds every GUI plugin's Psychoscript bundle
+(`gui/dist/init.js`) with esbuild.
 
 ### Branch protocol (never commit on `main`)
 
@@ -149,9 +151,11 @@ bun run test                                 # = bun test plugins/memory/test pl
 
 Notes on scope:
 
-- The root `tsconfig.json` typechecks `plugins/**/*.ts` (the `.ts` files of the
-  submodules). The **GUI `.tsx`** is *not* covered here — that's
-  the notes plugin's own `typecheck:gui`.
+- The root `tsconfig.json` typechecks `plugins/**/*.ts` (the server `.ts` files
+  of the submodules). The **GUI sources** (`src/gui/*.ts`) are *not* covered
+  here — each plugin's own `typecheck:gui` covers them, and `plugins/*/test/**`
+  is excluded too (tests run under `bun test` only; see
+  `docs/adr/0001-gui-psychoscript-esbuild.md`).
 - `bun test` only picks up submodule tests once the submodules are
   initialized. Run each plugin's own scripts for its full build:
   - **shared** → `shared`: `npm run typecheck`, `npm test`, `npm run build`
@@ -274,8 +278,8 @@ and, for the plugins, it:
 - `npm link`s `shared` and links `opencode-shared` into each
   plugin, so the working tree is used instead of the git package. Falls back to
   a direct symlink when `npm link` cannot write the global prefix.
-- Builds the plans, memory and stats GUI bundles (`npm run gui:build` in
-  `plugins/plans`, `plugins/memory` and `plugins/stats`).
+- Builds every GUI plugin's Psychoscript bundle (`npm run gui:build` →
+  `gui/dist/init.js` in memory, notes, plans, stats and threads).
 - Places `notes.db` under `~/.local/share/opencode/memory/` and `plans.db`
   under `~/.local/share/opencode/plans/` (never in the repo) and checks the
   runtime's built-in `node:sqlite`.
