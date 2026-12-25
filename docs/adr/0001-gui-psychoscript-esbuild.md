@@ -60,6 +60,49 @@ rm -rf gui/dist && esbuild src/gui/init.ts --bundle --platform=node \
   --external:@opencode/plugin --external:@opencode/ui --log-level=warning
 ```
 
+## Typecheck e testes
+
+O split `src/server/` + `src/gui/` define a topologia de typecheck: as duas
+metades são checadas em programas TS **separados**, e os testes ficam fora de
+qualquer programa de typecheck.
+
+- **Raiz (`tsconfig.json`)** — typecheck só a árvore do **servidor**
+  (`plugins/**/*.ts`). `exclude`: `plugins/*/gui/**` (bundles gerados),
+  `plugins/*/src/gui/**` (fontes GUI) e `plugins/*/test/**` (testes).
+- **`typecheck:gui` de cada plugin** (`src/gui/tsconfig.json`) — typecheck
+  `src/gui/*.ts` contra o contrato ambiente do GUI
+  (`@opencode/plugin/gui-experimental/opencode.d.ts`, carregado via `files`).
+- **Testes** — verificados em runtime pelo `bun test` (o Bun apaga os tipos e
+  não faz typecheck). Não entram em nenhum programa de typecheck.
+
+**Por que não há um programa de typecheck para os testes** (medido,
+2026-12-24): os arquivos de teste importam as duas metades — alguns `src/gui/*`,
+outros `src/server/*` e os `*.ts` da raiz. A metade GUI exige o contrato
+ambiente `opencode.d.ts`, que declara um **módulo ambiente para o pacote do
+host**:
+
+```ts
+declare module "@opencode/plugin" {
+  const plugin: PluginLibrary;
+  export = plugin;
+}
+```
+
+Essa declaração **sombria o pacote npm real** `@opencode/plugin`. Num único
+programa, o servidor — que faz `import { Plugin } from "@opencode/plugin"`, e o
+pacote real exporta `export * as Plugin` — passa a resolver contra a declaração
+ambiente (que só tem `export = plugin`): o membro nomeado some (TS2305) e os
+parâmetros caem para `any` (TS7006/TS7031). As duas metades são, portanto,
+incompatíveis num mesmo programa — vale para um config global e para um
+config por plugin (o conflito é dentro de um único plugin). Some-se a isso a
+colisão dos `types.d.ts` ambientes quando carregados juntos (`type TFunc`
+idêntico em plans/notes/memory → *Duplicate identifier*).
+
+Resultado: servidor → typecheck da raiz; GUI → `typecheck:gui` de cada plugin;
+testes → `bun test`. A raiz exclui `test/` para não arrastar as fontes GUI (sem
+os tipos ambientes) nem os testes (que puxariam as duas metades para o mesmo
+programa).
+
 ## Consequências
 
 **Ganhos**
