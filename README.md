@@ -12,7 +12,7 @@ Seis subsistemas:
 - **`plans`** — planos persistidos do modo Plan (SQLite dedicado), expostos
   pelas tools `plans.*` e por um painel lateral **Planos**. O agente salva com
   `plans.save` (ou o usuário com `/save-plan`) e marca o progresso com
-  `plans.update`; não há captura heurística.
+  `plans.progress` e o lifecycle com `plans.status`; não há captura heurística.
 - **`stats`** — painel **Estatísticas** (gauge de tok/s, histórico, reasoning,
   tool calls e totais da sessão) e aba **System prompt** com o prompt fixo,
   adicionado e dinâmico. O prompt é capturado no servidor; não há banco novo.
@@ -354,14 +354,15 @@ Plugin (`plugins/plans/`, id `plans`; vendored como **git submodule** do repo
 planos do modo Plan e os expõe ao agente e ao usuário:
 
 - **Tools:** `tools.plans.save`, `tools.plans.list`, `tools.plans.get`,
-  `tools.plans.update`, `tools.plans.delete`, `tools.plans.doctor` no Code
+  `tools.plans.progress`, `tools.plans.status`, `tools.plans.delete`, `tools.plans.doctor` no Code
   Mode; nomes efetivos `plans_*` em sessões regulares. `list`/`get` são
-  **session-scoped** por padrão; `update`/`delete` recusam plano de outra
+  **session-scoped** por padrão; `progress`/`status`/`delete` recusam plano de outra
   sessão. `scope: "project"` no `list`/`get` é o opt-in para outras sessões.
 - **Captura explícita:** o agente Plan é instruído a chamar `plans.save` ao
   apresentar um plano final; o usuário também pode usar `/save-plan` ou o
   botão **Salvar último plano** no painel. Não há captura automática.
-- **Progresso:** `plans.update` marca passos como concluídos; o painel
+- **Progresso:** `plans.progress` marca passos como concluídos e `plans.status`
+  muda o lifecycle (um plano `running` trava o conteúdo; revisar exige Pause); o painel
   **Planos** lista por padrão só a **sessão ativa**. O toggle **Projeto** traz
   todos os planos do projeto e o botão **Mover para esta sessão** move um
   plano de outra sessão para a ativa. Cada alteração gera uma mensagem
