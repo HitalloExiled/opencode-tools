@@ -230,6 +230,12 @@ persistently in the sandbox. The mechanical gotchas, verified on this machine:
   `DISPLAY=:99 xdotool mousemove X Y click 1` / `xdotool key --clearmodifiers …`.
   The `computer-use` backend is a separate headless Wayland — drive `:99` with
   scrot/xdotool, not it.
+- The window opens at **800x600 at (0,0)** (top-left), *not* maximized — the
+  right/bottom of the 1600x1000 screen is black border and clicks there do
+  nothing. **Fill it before clicking:** `DISPLAY=:99 xdotool search --name
+  "OpenCode"` (two wids), then `DISPLAY=:99 xdotool windowsize <wid> 1600 1000`
+  for each; the app re-lays out to fill. Runtime-only — re-run after each
+  launch. Full recipe: the `opencode-desktop` skill.
 - Panels open from the **command palette** (`Ctrl+K`) or the side-region **"+"**;
   plugin commands also bind keys (stats `mod+shift+s` / `mod+shift+i`). Panel
   commands need a real session (`ctx.sessions.current()`); the draft route is a

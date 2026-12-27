@@ -55,10 +55,20 @@ The desktop lives on Xvfb `:99`. Drive it with **scrot** (capture) and
 **xdotool** (input) — *not* the `computer-use` MCP backend, which is a separate
 headless Wayland surface and does not see `:99`.
 
-- Screen: **1600×1000**; window: **1280×800 at +159+87**; **no window manager**.
+- Screen: **1600×1000**; **no window manager**. The window opens at
+  **800×600 at (0,0)** (top-left) — *not* centered or maximized — so the right
+  and bottom of the screen are black border. Clicks there land on the black root
+  window and do nothing (this silently swallowed clicks during validation).
+- **Fill the screen before clicking** (removes the borders, makes the whole
+  screen live): `DISPLAY=:99 xdotool search --name "OpenCode"` lists the wids
+  (there are two, both `OpenCode`), then `DISPLAY=:99 xdotool windowsize <wid>
+  1600 1000` for each. The app re-lays out to fill; the screen stays 1600×1000.
+  Re-run after every launch/restart (the resize is runtime-only, not persisted).
 - The `read` tool downscales the PNG (~800×500): **read-coords × 2 = real screen
   coords**. Derive click coordinates from a fresh screenshot every time — the
-  layout shifts slightly after each reload.
+  layout shifts slightly after each reload. When a click misses, measure the
+  target with PIL on the full-res PNG (scan for the control's fill/text pixels)
+  instead of re-estimating from the downscaled view.
 - Capture: `DISPLAY=:99 scrot /tmp/opencode/out.png`.
 - Click: `DISPLAY=:99 xdotool mousemove X Y click 1`.
 - Key: `DISPLAY=:99 xdotool key --clearmodifiers <key>` (e.g. `Tab`, `Return`,
