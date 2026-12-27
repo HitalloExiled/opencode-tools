@@ -17,7 +17,8 @@ permission:
   task: deny
   browser: deny
   plans_save: deny
-  plans_update: deny
+  plans_progress: deny
+  plans_status: deny
   plans_delete: deny
   notes_add: deny
   notes_update: deny

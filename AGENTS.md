@@ -86,7 +86,7 @@ parent or in any submodule, and never merge into it without an explicit OK.
    it was pushed. Never leave a stale branch behind.
  7. **Conclude the plan on merge**: once a plan's merges have landed (all repos
     merged and pushed, branches deleted, the parent last), always conclude the
-    plan record — `plans.update` with `status: "done"`. The final merge is the
+    plan record — `plans.status` with `value: "done"`. The final merge is the
     plan's completion signal; never leave a merged plan `running`.
 
 If a repo already sits on local `main` commits, leave them alone and tell the
