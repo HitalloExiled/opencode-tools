@@ -116,6 +116,22 @@ e valem em qualquer máquina.
   2.6.x (ausente nos binários 2.6.x) → o plugin **não desenha** feedback de
   drag; o `label` mantém a pill nativa significativa em desktops mais novos.
 
+### Dialogs (picker sobre overlay)
+
+- `Dialog.Open` de um dialog do plugin **fecha os dialogs irmãos** — o overlay
+  sai quando um picker abre. Padrão dos pickers (plans, contrato 1.21):
+  guardar `overlayWasOpen = Dialog.IsOpen("overlay")` antes de abrir e
+  restaurar o overlay via `onDialogClosed` no fechar.
+- **Ordem medida (2026-12-31, desktop 2.6.7): land first, dismiss second.**
+  Quando a confirmação do picker abre uma aba de sessão (`Tabs.Open` +
+  `closeOverlay`, que limpa `overlayWasOpen`), o callback de landing deve
+  rodar **antes** do `dismiss()`. Com o dismiss primeiro, o `onDialogClosed`
+  reabre o overlay **por cima** da aba nova — o restore assenta depois do
+  `Dialog.IsOpen` check do `closeOverlay` (abertura do host é assíncrona).
+  É a ordem do plan picker (`planWorkItem` → `onPlanned` → `dismiss`); o
+  move picker nasceu com a ordem inversa e foi corrigido em `confirmMove`
+  (validado com screenshot: aba da sessão criada aparece, overlay não volta).
+
 ## Desktop (Rune 2.6.x) — gotchas gerais
 
 O recipe operacional (subir o desktop, display, `scrot`/`xdotool`, medição de
@@ -130,8 +146,12 @@ gotchas que valem em qualquer máquina:
   allow` **não** suprime o dialog. `--plugin-dir` só existe **≥2.6.4**; o tier
   dev **quebra o foco de ponteiro globalmente** — não usar.
 - **`gui/*.js` hot-reload** para o desktop em execução (sem rebuild, contrato
-  1.21). A metade **server** (`index.ts` / `src/**`) exige restart do serviço.
-  `gui/*.js` **não é typechecked** — validar com `node --check`.
+  1.21). A metade **server** também recarrega pelo watcher (medido 2026-12-31:
+  tool novo no catálogo do serviço sem restart manual, pid inalterado; o log
+  registra `"loading plugin"` na mudança de arquivo — um `gui:build` dispara
+  o reload que leva o server junto). Restart manual raramente é necessário;
+  confirmar pelo catálogo/log antes de reiniciar (restart derruba sessões
+  ativas). `gui/*.js` **não é typechecked** — validar com `node --check`.
 - **Venenos de pointer-focus:** `row`+fill como filho direto de um col com fill
   mata o pointer-focus; wrap `view.Memo` também; o tier dev mata global.
 - Painéis abrem do **command palette (`Ctrl+K`)** ou do **"+"** da região lateral;
